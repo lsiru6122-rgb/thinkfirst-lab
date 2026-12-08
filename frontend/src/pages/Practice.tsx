@@ -1,29 +1,16 @@
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, CodeXml, FlaskConical, Info, Lightbulb, LockKeyhole, Play, RotateCcw, Send, Terminal } from 'lucide-react'
+import { ArrowLeft, CodeXml, FlaskConical, Info, Lightbulb, LockKeyhole, Play, RotateCcw, Send } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import type { Problem } from '../api'
-import { useProblems } from '../api'
+import { apiError, createPractice, evaluatePractice, inputExample, useEndpoint } from '../api'
+import type { ProblemDetail, RunResult } from '../api'
+import { AstResults, ExecutionResults, TraceResults } from '../components/PracticeResults'
+import type { EditorLocation } from '../components/PythonEditor'
 import { ConnectionError, Loading } from '../components/States'
 import { TabBar } from '../components/TabBar'
 import { NotFoundPage } from './Problems'
 
 const PythonEditor = lazy(() => import('../components/PythonEditor'))
-
-const starter = `def binary_search(arr, target):
-    left, right = 0, len(arr) - 1
-
-    while left < right:
-        mid = (left + right) // 2
-        if arr[mid] == target:
-            return mid
-        if arr[mid] < target:
-            left = mid + 1
-        else:
-            right = mid - 1
-
-    return -1
-`
 
 const practiceTabs = [
   { id: 'problem', label: '題目' },
@@ -32,46 +19,109 @@ const practiceTabs = [
 ]
 
 const resultTabs = [
-  { id: 'execution', label: '執行輸出', message: '執行功能尚未開放。' },
-  { id: 'ast', label: 'AST 候選行', message: 'AST 分析接上後，這裡會列出候選行與判斷依據。' },
-  { id: 'trace', label: '變數追蹤', message: '變數追蹤列於後續開發。' },
+  { id: 'execution', label: '執行輸出' },
+  { id: 'ast', label: 'AST 候選行' },
+  { id: 'trace', label: '變數追蹤' },
 ]
 
 export function PracticePage() {
   const { id } = useParams()
-  const problems = useProblems()
-  if (problems.status === 'loading') {
+  const problem = useEndpoint<ProblemDetail>(`/api/problems/${encodeURIComponent(id ?? '')}`)
+  if (problem.status === 'loading') {
     return <div className="shell-width subpage"><Loading>正在載入練習室…</Loading></div>
   }
-  if (problems.status === 'error') {
+  if (problem.status === 'error') {
+    if (problem.error.status === 404) return <NotFoundPage problem />
     return <div className="shell-width subpage"><ConnectionError /></div>
   }
-  const problem = problems.data.find((item) => item.id === id)
-  return problem ? <Workspace key={problem.id} problem={problem} /> : <NotFoundPage problem />
+  return <Workspace key={problem.data.id} problem={problem.data} />
 }
 
-function Workspace({ problem }: { problem: Problem }) {
-  const binarySearch = problem.id === 'binary-search'
-  const initialCode = binarySearch ? starter : ''
-  const [code, setCode] = useState(initialCode)
+function Workspace({ problem }: { problem: ProblemDetail }) {
+  const [code, setCode] = useState(problem.starter_code)
   const [activePane, setActivePane] = useState('problem')
   const [activeResult, setActiveResult] = useState('execution')
-  const changed = code !== initialCode
+  const [result, setResult] = useState<RunResult | null>(null)
+  const [resultCode, setResultCode] = useState('')
+  const [traced, setTraced] = useState(problem.trace_case_id)
+  const [traceCursor, setTraceCursor] = useState(0)
+  const [location, setLocation] = useState<EditorLocation>()
+  const [busy, setBusy] = useState<'run' | 'submit' | null>(null)
+  const [error, setError] = useState('')
+  const session = useRef<string>()
+  const inflight = useRef<AbortController>()
+  const changed = code !== problem.starter_code
+  const attached = code === resultCode && result !== null
+
+  useEffect(() => () => inflight.current?.abort(), [])
+
+  async function execute(mode: 'run' | 'submit') {
+    if (inflight.current || result?.completed) return
+    const controller = new AbortController()
+    inflight.current = controller
+    setBusy(mode)
+    setError('')
+    setActiveResult('execution')
+    setLocation(undefined)
+    setResult(null)
+    try {
+      session.current ??= (await createPractice(problem.id, controller.signal)).session_id
+      const payload = await evaluatePractice(session.current, mode, code, traced, controller.signal)
+      if (!controller.signal.aborted) {
+        setResult(payload)
+        setResultCode(code)
+        setTraceCursor(0)
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        const failure = apiError(cause)
+        if (['UNAUTHENTICATED', 'FORBIDDEN', 'SESSION_NOT_FOUND', 'PROBLEM_UPDATED'].includes(failure.code)) {
+          session.current = undefined
+        }
+        setError(failure.message)
+      }
+    } finally {
+      inflight.current = undefined
+      if (!controller.signal.aborted) setBusy(null)
+    }
+  }
 
   function resetCode() {
-    if (window.confirm('要將編輯器還原到初始內容嗎？')) setCode(initialCode)
+    if (window.confirm('要將編輯器還原到初始內容嗎？學習歷程會保留。')) {
+      setCode(problem.starter_code)
+      setLocation(undefined)
+    }
   }
+
+  function startOver() {
+    if (!window.confirm('要另開練習並載入初始內容嗎？學習歷程會保留。')) return
+    session.current = undefined
+    setCode(problem.starter_code)
+    setResult(null)
+    setError('')
+    setLocation(undefined)
+  }
+
+  function focusLine(line: number, column = 1) {
+    setActivePane('editor')
+    setLocation({ line, column })
+  }
+
+  const focus = attached ? focusLine : undefined
+  const markers = attached ? result.diagnostics : []
+  const syntax = attached ? result.syntax_error : null
+  const traceLine = attached && activeResult === 'trace' ? result.trace?.steps[traceCursor]?.line : undefined
 
   return (
     <div className="shell-width subpage practice">
       <Link className="back-link" to="/problems"><ArrowLeft size={16} aria-hidden="true" /> 返回題庫</Link>
       <div className="page-heading practice-heading">
         <div><h1>{problem.title}</h1><p>Python 除錯練習室</p></div>
-        <span className="phase-tag"><FlaskConical size={16} aria-hidden="true" /> 介面預覽</span>
+        <span className="phase-tag"><FlaskConical size={16} aria-hidden="true" /> 第二階段驗收</span>
       </div>
       <div className="notice">
         <Info size={18} aria-hidden="true" />
-        <span>目前可編輯 Python。執行、提交與提示將於後續階段開放。</span>
+        <span>執行會檢查公開測資。提交會加入隱藏測資，並將正式結果記到學習歷程。</span>
       </div>
 
       <TabBar id="practice" label="練習室面板" tabs={practiceTabs} active={activePane} onChange={setActivePane} className="practice-tabs" />
@@ -79,18 +129,20 @@ function Workspace({ problem }: { problem: Problem }) {
         <PracticePane id="problem" active={activePane}>
           <div className="panel-title"><h2>題目說明</h2><span className="difficulty">{problem.difficulty}</span></div>
           <div className="problem-detail">
-            <p>{problem.description}</p>
-            {binarySearch ? (
-              <>
-                <h3>輸入與輸出</h3>
-                <p>給定無重複的升序整數陣列與目標值。找到時回傳索引，找不到時回傳 <code>-1</code>。</p>
-                <h3>公開測資範例</h3>
+            <p>{problem.statement}</p>
+            <h3>輸入與輸出</h3>
+            <p>{problem.input_spec}</p>
+            <p>{problem.output_spec}</p>
+            <h3>公開測資</h3>
+            {problem.public_cases.map((test) => (
+              <details className="sample-details" key={test.id} open={test.id === problem.trace_case_id}>
+                <summary>{test.label}</summary>
                 <dl className="sample-case">
-                  <div><dt>輸入</dt><dd><code>arr=[5], target=5</code></dd></div>
-                  <div><dt>預期回傳</dt><dd><code>0</code></dd></div>
+                  <div><dt>輸入</dt><dd><code>{inputExample(problem, test)}</code></dd></div>
+                  <div><dt>預期回傳</dt><dd><code>{JSON.stringify(test.expected)}</code></dd></div>
                 </dl>
-              </>
-            ) : <p className="muted">正式題意與公開測資將於下一階段補齊。</p>}
+              </details>
+            ))}
           </div>
         </PracticePane>
 
@@ -100,12 +152,20 @@ function Workspace({ problem }: { problem: Problem }) {
             <span className="editor-language">Python</span>
           </div>
           <Suspense fallback={<div className="editor-loading">正在載入編輯器…</div>}>
-            <PythonEditor value={code} onChange={setCode} />
+            <PythonEditor
+              value={code} onChange={setCode} readonly={busy !== null} diagnostics={markers}
+              syntax={syntax} location={attached ? location : undefined} traceLine={traceLine}
+            />
           </Suspense>
           <div className="editor-actions">
-            <button className="button button-primary" type="button" disabled><Play size={15} aria-hidden="true" /> 執行</button>
-            <button className="button button-secondary" type="button" disabled><Send size={15} aria-hidden="true" /> 提交</button>
-            <button className="button button-secondary reset-button" type="button" disabled={!changed} onClick={resetCode}>
+            <button className="button button-primary" type="button" disabled={busy !== null || !code.trim() || result?.completed} onClick={() => void execute('run')}>
+              <Play size={15} aria-hidden="true" /> 執行
+            </button>
+            <button className="button button-secondary" type="button" disabled={busy !== null || !code.trim() || result?.completed} onClick={() => void execute('submit')}>
+              <Send size={15} aria-hidden="true" /> 提交
+            </button>
+            {result?.completed && <button className="button button-secondary" type="button" onClick={startOver}>另開練習</button>}
+            <button className="button button-secondary reset-button" type="button" disabled={!changed || busy !== null} onClick={resetCode}>
               <RotateCcw size={15} aria-hidden="true" /> 重設
             </button>
           </div>
@@ -119,6 +179,7 @@ function Workspace({ problem }: { problem: Problem }) {
               <li><span>L2</span> 動態反例</li>
               <li><span>L3</span> 自然語言邏輯拆解</li>
             </ol>
+            <p className="tutor-pending">提示與預測驗證待第三階段開放。</p>
             <button className="button button-secondary hint-button" type="button" disabled><LockKeyhole size={15} aria-hidden="true" /> 索取提示</button>
             <fieldset className="prediction" disabled>
               <legend>輸出預測</legend>
@@ -135,10 +196,18 @@ function Workspace({ problem }: { problem: Problem }) {
 
       <section className="results-panel" aria-label="除錯結果">
         <TabBar id="result" label="除錯結果" tabs={resultTabs} active={activeResult} onChange={setActiveResult} />
-        {resultTabs.map(({ id, message }) => (
+        {busy && <p className="result-feedback" role="status">正在隔離環境{busy === 'submit' ? '驗證提交' : '執行公開測資'}…</p>}
+        {error && <p className="result-feedback" role="alert">{error}</p>}
+        {result && !attached && <p className="result-feedback muted">下方結果對應上一次執行的版本。重新執行可更新候選行與追蹤。</p>}
+        {resultTabs.map(({ id }) => (
           <div className="result-content" key={id} id={`result-panel-${id}`} role="tabpanel"
             hidden={activeResult !== id} aria-labelledby={`result-tab-${id}`} tabIndex={0}>
-            <Terminal size={18} aria-hidden="true" /> {message}
+            {id === 'execution' && <ExecutionResults result={result} problem={problem} focusLine={focus} />}
+            {id === 'ast' && <AstResults result={result} problem={problem} focusLine={focus} />}
+            {id === 'trace' && (
+              <TraceResults result={result} problem={problem} selection={traced} changeSelection={setTraced}
+                cursor={traceCursor} moveCursor={setTraceCursor} busy={busy !== null} focusLine={focus} />
+            )}
           </div>
         ))}
       </section>

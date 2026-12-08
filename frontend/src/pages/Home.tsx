@@ -66,7 +66,7 @@ export function HomePage() {
         <div className="section-heading">
           <div>
             <h2 id="workflow-title">練習流程</h2>
-            <p>目前可預覽題庫與編輯器。以下互動流程將於後續階段啟用。</p>
+            <p>可先執行測資、查看候選行及追蹤變數。預測解鎖與思考指數將於後續階段開放。</p>
           </div>
         </div>
         <ol className="workflow-grid">

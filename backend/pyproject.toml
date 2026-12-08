@@ -5,13 +5,14 @@ description = "ThinkFirst Lab API"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "fastapi>=0.115,<1",
+    "httpx>=0.28,<1",
     "pydantic>=2.10,<3",
     "uvicorn>=0.34,<1",
+    "python-dotenv>=1.1,<2",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28,<1",
     "pytest>=8,<10",
     "ruff>=0.11,<1",
 ]
@@ -21,9 +22,10 @@ package = false
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-pythonpath = ["."]
+pythonpath = [".", ".."]
 testpaths = ["../tests"]
 addopts = "-ra --strict-markers"
+markers = ["docker: runs trusted acceptance cases inside the configured Docker sandbox"]
 
 [tool.ruff]
 target-version = "py311"

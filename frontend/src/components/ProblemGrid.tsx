@@ -9,7 +9,7 @@ const icons = new Map([
   ['recursion', RotateCcw],
 ])
 
-export function ProblemGrid({ problems }: { problems: Problem[] }) {
+export function ProblemGrid({ problems, completed = [] }: { problems: Problem[]; completed?: string[] }) {
   return (
     <ul className="problem-grid">
       {problems.map((problem) => {
@@ -21,7 +21,7 @@ export function ProblemGrid({ problems }: { problems: Problem[] }) {
                 <span className="problem-icon" data-category={problem.category}>
                   <Icon size={21} aria-hidden="true" />
                 </span>
-                <span className="difficulty">{problem.difficulty}</span>
+                <span className="difficulty">{problem.difficulty}{completed.includes(problem.id) && ' · 已完成'}</span>
               </span>
               <h3>{problem.title}</h3>
               <p>{problem.description}</p>

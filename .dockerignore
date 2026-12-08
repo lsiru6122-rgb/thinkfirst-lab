@@ -10,5 +10,7 @@
 **/.ruff_cache
 docs
 tests
-runner
 .github
+
+.data
+frontend/playwright-report

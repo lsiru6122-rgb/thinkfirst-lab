@@ -2,29 +2,252 @@
   {
     "id": "array-boundary",
     "title": "陣列邊界",
-    "category": "array-boundary",
+    "difficulty": "入門",
     "description": "從空陣列到最後一個元素，找出容易漏掉的索引。",
-    "difficulty": "入門"
+    "statement": "請檢查尋找最後一次出現位置的函式。相同數值可能出現多次，必須檢查最後一個元素。保留函式名稱與參數。",
+    "input_spec": "values 為長度 0–100 的整數列表。target 為欲尋找的整數。",
+    "output_spec": "傳回 target 最後一次出現的 0 起始索引。找不到時傳回 -1。",
+    "function_name": "last_index_of",
+    "parameters": [
+      "values",
+      "target"
+    ],
+    "error_category": "索引邊界",
+    "knowledge_points": [
+      "range 的右端點",
+      "空列表",
+      "最後一次出現的索引"
+    ],
+    "starter_code": "def last_index_of(values, target):\n    found = -1\n    for index in range(len(values) - 1):\n        if values[index] == target:\n            found = index\n    return found\n",
+    "trace_case_id": "single",
+    "version": 1,
+    "category": "array-boundary",
+    "public_cases": [
+      {
+        "id": "empty",
+        "label": "空列表",
+        "args": [
+          [],
+          7
+        ],
+        "expected": -1
+      },
+      {
+        "id": "single",
+        "label": "單元素命中",
+        "args": [
+          [
+            5
+          ],
+          5
+        ],
+        "expected": 0
+      },
+      {
+        "id": "last",
+        "label": "末項是最後一次命中",
+        "args": [
+          [
+            2,
+            4,
+            2
+          ],
+          2
+        ],
+        "expected": 2
+      }
+    ]
   },
   {
     "id": "binary-search",
     "title": "二分搜尋",
-    "category": "binary-search",
+    "difficulty": "基礎",
     "description": "縮小搜尋區間，檢查只剩一個元素時的行為。",
-    "difficulty": "基礎"
+    "statement": "請檢查以閉區間 [left, right] 縮小搜尋範圍的函式。即使區間只剩一個候選索引，仍須依題意判斷是否命中。保留函式名稱與參數。",
+    "input_spec": "arr 為長度 0–100、無重複且由小到大排序的整數列表。target 為欲尋找的整數。",
+    "output_spec": "命中時傳回 0 起始索引。找不到時傳回 -1。",
+    "function_name": "binary_search",
+    "parameters": [
+      "arr",
+      "target"
+    ],
+    "error_category": "閉區間終止",
+    "knowledge_points": [
+      "閉區間",
+      "單元素反例",
+      "搜尋邊界推進"
+    ],
+    "starter_code": "def binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n\n    while left < right:\n        mid = (left + right) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n\n    return -1\n",
+    "trace_case_id": "single",
+    "version": 1,
+    "category": "binary-search",
+    "public_cases": [
+      {
+        "id": "single",
+        "label": "單元素命中",
+        "args": [
+          [
+            5
+          ],
+          5
+        ],
+        "expected": 0
+      },
+      {
+        "id": "empty",
+        "label": "空陣列",
+        "args": [
+          [],
+          5
+        ],
+        "expected": -1
+      },
+      {
+        "id": "last",
+        "label": "命中最後一項",
+        "args": [
+          [
+            1,
+            3,
+            5,
+            7
+          ],
+          7
+        ],
+        "expected": 3
+      }
+    ]
   },
   {
     "id": "nested-loops",
     "title": "巢狀迴圈",
-    "category": "nested-loops",
+    "difficulty": "基礎",
     "description": "觀察內外層迴圈如何影響每一列的計數。",
-    "difficulty": "基礎"
+    "statement": "請檢查報表的逐列計數函式。每列獨立計算達到門檻的項目數，並依輸入列的順序傳回結果。",
+    "input_spec": "rows 為整數列組成的列表，各列長度可不同並可為空。threshold 是整數門檻。",
+    "output_spec": "傳回整數列表，元素依序為各列中大於或等於 threshold 的項目數。沒有列時傳回空列表。",
+    "function_name": "count_rows_at_least",
+    "parameters": [
+      "rows",
+      "threshold"
+    ],
+    "error_category": "計數器重設",
+    "knowledge_points": [
+      "外層迴圈與列",
+      "累加器生命週期",
+      "空列"
+    ],
+    "starter_code": "def count_rows_at_least(rows, threshold):\n    counts = []\n    count = 0\n    for row in rows:\n        for value in row:\n            if value >= threshold:\n                count += 1\n        counts.append(count)\n    return counts\n",
+    "trace_case_id": "multiple",
+    "version": 1,
+    "category": "nested-loops",
+    "public_cases": [
+      {
+        "id": "empty",
+        "label": "沒有列",
+        "args": [
+          [],
+          2
+        ],
+        "expected": []
+      },
+      {
+        "id": "single",
+        "label": "單列",
+        "args": [
+          [
+            [
+              1,
+              2,
+              3
+            ]
+          ],
+          2
+        ],
+        "expected": [
+          2
+        ]
+      },
+      {
+        "id": "multiple",
+        "label": "多列含空列",
+        "args": [
+          [
+            [
+              2,
+              3
+            ],
+            [],
+            [
+              1,
+              3
+            ]
+          ],
+          2
+        ],
+        "expected": [
+          2,
+          0,
+          1
+        ]
+      }
+    ]
   },
   {
     "id": "recursion",
     "title": "遞迴終止",
-    "category": "recursion",
+    "difficulty": "進階",
     "description": "從最小的輸入出發，追蹤呼叫何時停止。",
-    "difficulty": "進階"
+    "statement": "請保留遞迴寫法，檢查從 1 加總到 n 的函式。0 的加總為 0，負整數應依輸出規範直接處理。",
+    "input_spec": "n 為 -100 至 100 的整數。",
+    "output_spec": "n 為負整數時傳回 -1。n 為 0 時傳回 0。其餘傳回從 1 到 n 的整數總和。",
+    "function_name": "sum_to",
+    "parameters": [
+      "n"
+    ],
+    "error_category": "遞迴基底條件",
+    "knowledge_points": [
+      "基底條件",
+      "參數朝基底推進",
+      "遞迴呼叫深度"
+    ],
+    "starter_code": "def sum_to(n):\n    if n == 1:\n        return 1\n    return n + sum_to(n - 1)\n",
+    "trace_case_id": "zero",
+    "version": 1,
+    "category": "recursion",
+    "public_cases": [
+      {
+        "id": "zero",
+        "label": "零的基底條件",
+        "args": [
+          0
+        ],
+        "expected": 0
+      },
+      {
+        "id": "one",
+        "label": "單一步驟",
+        "args": [
+          1
+        ],
+        "expected": 1
+      },
+      {
+        "id": "positive",
+        "label": "一般正整數",
+        "args": [
+          4
+        ],
+        "expected": 10
+      },
+      {
+        "id": "negative",
+        "label": "負整數輸入",
+        "args": [
+          -2
+        ],
+        "expected": -1
+      }
+    ]
   }
 ]

@@ -1,0 +1,85 @@
+services:
+  sandbox:
+    profiles: ["build"]
+    image: ${THINKFIRST_SANDBOX_IMAGE:-thinkfirst-sandbox:phase2}
+    build:
+      context: .
+      dockerfile: runner/sandbox.Dockerfile
+
+  runner:
+    build:
+      context: .
+      dockerfile: runner/broker.Dockerfile
+    environment:
+      THINKFIRST_RUNNER_TOKEN: ${THINKFIRST_RUNNER_TOKEN:-}
+      THINKFIRST_RUNNER_HOST: 0.0.0.0
+      THINKFIRST_RUNNER_PORT: ${THINKFIRST_RUNNER_PORT:-8020}
+      THINKFIRST_DOCKER_HOST: unix:///var/run/docker.sock
+      THINKFIRST_RUNNER_PROFILE: ${THINKFIRST_RUNNER_PROFILE:-cgroup}
+      THINKFIRST_SANDBOX_IMAGE: ${THINKFIRST_SANDBOX_IMAGE:-thinkfirst-sandbox:phase2}
+      THINKFIRST_RUNNER_CONCURRENCY: ${THINKFIRST_RUNNER_CONCURRENCY:-1}
+    volumes:
+      - type: bind
+        source: ${THINKFIRST_DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+    networks: [execution]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request as u; req=u.Request('http://127.0.0.1:'+os.environ['THINKFIRST_RUNNER_PORT']+'/health', headers={'Authorization':'Bearer '+os.environ['THINKFIRST_RUNNER_TOKEN']}); u.urlopen(req,timeout=2).close()"
+      interval: 5s
+      timeout: 3s
+      retries: 8
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      UVICORN_HOST: 0.0.0.0
+      UVICORN_PORT: ${THINKFIRST_API_PORT:-8010}
+      THINKFIRST_DATABASE: /var/lib/thinkfirst/thinkfirst.sqlite3
+      THINKFIRST_RUNNER_URL: http://runner:${THINKFIRST_RUNNER_PORT:-8020}
+      THINKFIRST_RUNNER_TOKEN: ${THINKFIRST_RUNNER_TOKEN:-}
+      THINKFIRST_TEACHER_KEY: ${THINKFIRST_TEACHER_KEY:-}
+      THINKFIRST_CLASS_ID: ${THINKFIRST_CLASS_ID:-local}
+      THINKFIRST_CORS_ORIGINS: ${THINKFIRST_CORS_ORIGINS:-}
+      THINKFIRST_REQUESTS_PER_MINUTE: ${THINKFIRST_REQUESTS_PER_MINUTE:-12}
+    volumes:
+      - learning:/var/lib/thinkfirst
+    networks: [web, execution]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request as u; u.urlopen('http://127.0.0.1:'+os.environ['UVICORN_PORT']+'/health',timeout=2).close()"
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      THINKFIRST_UPSTREAM: http://api:${THINKFIRST_API_PORT:-8010}
+      NGINX_ENVSUBST_FILTER: THINKFIRST_UPSTREAM
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${THINKFIRST_BIND_ADDRESS:-127.0.0.1}:${THINKFIRST_WEB_PORT:-3000}:8080"
+    networks: [web]
+    restart: unless-stopped
+
+networks:
+  web:
+  execution:
+    internal: true
+
+volumes:
+  learning:

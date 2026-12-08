@@ -1,7 +1,14 @@
 from collections.abc import Mapping
 from uuid import uuid4
 
+from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
+
+
+class AppError(HTTPException):
+    def __init__(self, status: int, code: str, message: str, headers: dict[str, str] | None = None):
+        super().__init__(status, detail=message, headers=headers)
+        self.code = code
 
 
 def error_response(

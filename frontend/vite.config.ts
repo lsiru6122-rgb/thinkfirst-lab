@@ -8,8 +8,8 @@ const envDir = fileURLToPath(new URL('../', import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, envDir, 'THINKFIRST_')
   const port = Number(env.THINKFIRST_WEB_PORT || 3000)
-  const target = env.THINKFIRST_API_TARGET || 'http://127.0.0.1:8010'
-  const proxy = { '/api': { target }, '/health': { target } }
+  const target = env.THINKFIRST_API_TARGET
+  const proxy = target ? { '/api': { target }, '/health': { target } } : undefined
 
   return {
     envDir,

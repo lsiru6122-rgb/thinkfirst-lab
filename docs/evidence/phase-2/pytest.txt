@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /workspace/thinkfirst-lab/backend
+configfile: pyproject.toml
+testpaths: ../tests
+plugins: anyio-4.16.0
+collected 24 items
+
+test_api.py ........
+test_ast.py ......
+test_docker_runner.py DOCKER QUALIFICATION process: {"cpu_seconds": 2, "file_denied": true, "memory_denied": true, "network_denied": true, "process_denied": true, "uid": 65532}
+array-boundary: starter 1/3, reference 8/8
+.binary-search: starter 1/3, reference 8/8
+.nested-loops: starter 2/3, reference 8/8
+.recursion: starter 2/4, reference 9/9
+..DOCKER NEGATIVE timeout, stdout bytes=0
+.DOCKER NEGATIVE memory_limit, stdout bytes=0
+.DOCKER NEGATIVE output_limit, stdout bytes=16384
+.DOCKER NEGATIVE runtime_error, stdout bytes=0
+.DOCKER NEGATIVE restricted, stdout bytes=0
+.
+
+======================== 24 passed in 110.70s (0:01:50) ========================

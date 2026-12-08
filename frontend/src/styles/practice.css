@@ -120,3 +120,40 @@
   .practice-tabs button { flex: 1; }
   .practice-panel[data-active="false"] { display: none; }
 }
+
+.problem-detail { max-height: 366px; overflow-y: auto; }
+.sample-details { margin-bottom: 7px; border: 1px solid var(--line); border-radius: 8px; background: #f5f8fb; }
+.sample-details summary { padding: 7px 10px; cursor: pointer; font-weight: 670; font-size: .79rem; }
+.sample-details .sample-case { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.tutor-pending { margin-top: 10px; color: var(--muted); font-size: .76rem; }
+.result-content { display: block; }
+.result-feedback { padding: 9px 12px; font-size: .82rem; }
+.result-feedback[role="alert"] { color: #883525; background: #fff3ef; }
+.result-placeholder { display: flex; align-items: center; gap: 8px; }
+.result-message { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 9px 11px; border-radius: 8px; background: #eff5f9; color: var(--ink); }
+.result-message[data-tone="ok"] { background: var(--teal-wash); color: var(--teal-dark); }
+.result-message[data-tone="error"] { background: #fff3ed; color: #783b2c; }
+.case-results, .diagnostic-results { display: grid; gap: 8px; margin-top: 10px; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
+.case-results li, .diagnostic-results li { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+.case-result-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+.case-result-heading h3 { font-size: .91rem; }
+.case-status, .candidate-label { padding: 2px 6px; border-radius: 5px; background: #fbede4; color: #784722; font-weight: 700; }
+.case-status[data-passed="true"] { background: var(--teal-wash); color: var(--teal-dark); }
+.case-values, .trace-values { margin-block: 7px; }
+.case-values div, .trace-values div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-top: 4px; }
+.case-values dt, .trace-values dt { font-weight: 680; color: var(--muted); }
+.case-values dd, .trace-values dd { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+.case-detail, .case-results details { color: var(--muted); }
+.case-results summary { cursor: pointer; }
+.case-results pre { max-height: 7rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.result-caption { margin-bottom: 8px; }
+.diagnostic-results p { margin-top: 6px; }
+.button.compact { min-height: 31px; padding: 4px 8px; font-size: .76rem; }
+.diagnostic-results .compact, .trace-view > .compact { margin-top: 8px; }
+.trace-select { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.trace-select select { min-height: 34px; font: inherit; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; }
+.trace-view { padding: 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink); }
+.trace-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 7px; }
+.trace-values { display: grid; gap: 4px 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+.trace-values div { padding: 3px 6px; background: #f2f7fa; border-radius: 5px; }
+.trace-editor-line { background-color: #269f8d33; box-shadow: inset 2px 0 #5edec0; }

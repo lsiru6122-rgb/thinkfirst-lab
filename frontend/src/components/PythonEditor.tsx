@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { Diagnostic, SyntaxIssue } from '../api'
 import * as monaco from 'monaco-editor/editor/editor.api.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import 'monaco-editor/languages/definitions/python/register.js'
@@ -26,12 +27,18 @@ monaco.editor.defineTheme('thinkfirst-dark', {
   },
 })
 
+export type EditorLocation = { line: number; column: number }
+
 export default function PythonEditor({
-  value,
-  onChange,
+  value, onChange, readonly, diagnostics, syntax, location, traceLine,
 }: {
   value: string
   onChange: (value: string) => void
+  readonly: boolean
+  diagnostics: Diagnostic[]
+  syntax: SyntaxIssue | null
+  location?: EditorLocation
+  traceLine?: number
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>()
@@ -80,6 +87,55 @@ export default function PythonEditor({
     const instance = editor.current
     if (instance && value !== instance.getValue()) instance.setValue(value)
   }, [value])
+
+  useEffect(() => {
+    editor.current?.updateOptions({ readOnly: readonly })
+  }, [readonly])
+
+  useEffect(() => {
+    const model = editor.current?.getModel()
+    if (!model) return
+    const warnings = diagnostics.map(({ line, column, reason }) => ({
+      startLineNumber: line,
+      endLineNumber: line,
+      startColumn: column,
+      endColumn: model.getLineMaxColumn(line),
+      severity: monaco.MarkerSeverity.Warning,
+      message: reason,
+    }))
+    if (syntax?.line) {
+      const line = Math.min(syntax.line, model.getLineCount())
+      const column = Math.max(1, syntax.column ?? 1)
+      warnings.push({
+        startLineNumber: line,
+        endLineNumber: line,
+        startColumn: column,
+        endColumn: Math.max(column + 1, model.getLineMaxColumn(line)),
+        severity: monaco.MarkerSeverity.Error,
+        message: syntax.message,
+      })
+    }
+    monaco.editor.setModelMarkers(model, 'thinkfirst', warnings)
+  }, [diagnostics, syntax])
+
+  useEffect(() => {
+    const instance = editor.current
+    if (instance && location) {
+      instance.revealLineInCenterIfOutsideViewport(location.line)
+      instance.setPosition({ lineNumber: location.line, column: location.column })
+      instance.focus()
+    }
+  }, [location])
+
+  useEffect(() => {
+    const instance = editor.current
+    if (!instance || !traceLine) return
+    const highlighted = instance.createDecorationsCollection([{
+      range: new monaco.Range(traceLine, 1, traceLine, 1),
+      options: { isWholeLine: true, className: 'trace-editor-line' },
+    }])
+    return () => highlighted.clear()
+  }, [traceLine])
 
   return <div className="code-editor" ref={mount} />
 }

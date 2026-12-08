@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 
+const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const studentKey = 'thinkfirst.student-token'
+let issuing: Promise<string> | undefined
+
 export type Problem = {
   id: string
   title: string
@@ -8,30 +12,207 @@ export type Problem = {
   difficulty: '入門' | '基礎' | '進階'
 }
 
-type Remote<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T }
+export type Value = number | string | boolean | null | Value[]
 
-export function useEndpoint<T>(path: string) {
-  const [result, setResult] = useState<Remote<T>>({ status: 'loading' })
+export type PublicCase = {
+  id: string
+  label: string
+  args: Value[]
+  expected: Value
+}
+
+export type ProblemDetail = Problem & {
+  version: number
+  statement: string
+  input_spec: string
+  output_spec: string
+  function_name: string
+  parameters: string[]
+  knowledge_points: string[]
+  error_category: string
+  starter_code: string
+  public_cases: PublicCase[]
+  trace_case_id: string
+}
+
+export const statusText = {
+  passed: '通過',
+  failed: '測資未通過',
+  syntax_error: '語法錯誤',
+  restricted: '超出練習允許的操作',
+  runtime_error: '執行錯誤',
+  timeout: '執行逾時',
+  memory_limit: '超過記憶體限制',
+  output_limit: '輸出達到上限',
+} as const
+
+export type RunStatus = keyof typeof statusText
+export type Diagnostic = {
+  rule_id: string
+  line: number
+  column: number
+  reason: string
+  evidence: { case_id: string; status: RunStatus }[]
+}
+export type SyntaxIssue = { line: number | null; column: number | null; message: string }
+
+export type CaseResult = {
+  case: PublicCase
+  case_id: string
+  status: RunStatus
+  actual: Value
+  stdout: string
+  elapsed_ms: number | null
+  error: { type: string; line: number | null } | null
+}
+
+export type TraceStep = {
+  line: number
+  event: 'line' | 'call' | 'return' | 'condition' | 'loop'
+  function: string
+  depth: number
+  variables: Record<string, Value>
+  condition: boolean | null
+}
+
+export type RunResult = {
+  run_id: string
+  mode: 'run' | 'submit'
+  status: RunStatus
+  completed: boolean
+  ast_changed: boolean | null
+  passed: number
+  total: number
+  elapsed_ms: number | null
+  public_results: CaseResult[]
+  diagnostics: Diagnostic[]
+  syntax_error: SyntaxIssue | null
+  trace: { case_id: string; steps: TraceStep[]; truncated: boolean } | null
+}
+
+type HistoryEntry = Pick<RunResult, 'run_id' | 'mode' | 'status' | 'passed' | 'total' | 'ast_changed'> & {
+  problem_id: string
+  finished_at: string
+  completed_at: string | null
+}
+
+type History = { events: HistoryEntry[]; completed_problems: string[] }
+
+type Remote<T> = { status: 'loading' } | { status: 'error'; error: ApiError } | { status: 'ready'; data: T }
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code: string) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export function apiError(error: unknown) {
+  return error instanceof ApiError ? error : new ApiError('無法連線至 API，請確認後端服務再重試。', 0, 'CONNECTION_FAILED')
+}
+
+async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(baseUrl + path, { cache: 'no-store', ...options })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    if (typeof payload?.message === 'string' && typeof payload?.code === 'string') {
+      throw new ApiError(payload.message, response.status, payload.code)
+    }
+    throw new ApiError('API 暫時無法使用，請確認後端服務再重試。', response.status, 'CONNECTION_FAILED')
+  }
+  return await response.json() as T
+}
+
+function storedToken() {
+  return window.sessionStorage.getItem(studentKey)
+}
+
+async function tokenForStudent() {
+  const stored = storedToken()
+  if (stored) return stored
+  issuing ??= requestJson<{ token: string }>('/api/auth/anonymous', { method: 'POST' })
+    .then(({ token }) => {
+      window.sessionStorage.setItem(studentKey, token)
+      return token
+    })
+    .finally(() => { issuing = undefined })
+  return issuing
+}
+
+async function studentRequest<T>(path: string, options: RequestInit = {}, token?: string) {
+  const credential = token ?? await tokenForStudent()
+  const headers = new Headers(options.headers)
+  headers.set('Authorization', `Bearer ${credential}`)
+  try {
+    return await requestJson<T>(path, { ...options, headers })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && storedToken() === credential) {
+      window.sessionStorage.removeItem(studentKey)
+    }
+    throw error
+  }
+}
+
+export function createPractice(problemId: string, signal: AbortSignal) {
+  return studentRequest<{ session_id: string }>('/api/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ problem_id: problemId, request_id: crypto.randomUUID() }),
+    signal,
+  })
+}
+
+export function evaluatePractice(sessionId: string, mode: 'run' | 'submit', code: string, traced: string, signal: AbortSignal) {
+  return studentRequest<RunResult>(`/api/sessions/${sessionId}/${mode}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, trace_case_id: traced, request_id: crypto.randomUUID() }),
+    signal,
+  })
+}
+
+function useRemote<T>(path: string, load: (path: string, signal: AbortSignal) => Promise<T>) {
+  const [entry, setEntry] = useState<{ path: string; result: Remote<T> }>(
+    { path, result: { status: 'loading' } },
+  )
 
   useEffect(() => {
     const controller = new AbortController()
-    async function load() {
-      try {
-        const response = await fetch(path, { signal: controller.signal })
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        const data = (await response.json()) as T
-        if (!controller.signal.aborted) setResult({ status: 'ready', data })
-      } catch {
-        if (!controller.signal.aborted) setResult({ status: 'error' })
-      }
-    }
-    void load()
+    void load(path, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setEntry({ path, result: { status: 'ready', data } })
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setEntry({ path, result: { status: 'error', error: apiError(error) } })
+      })
     return () => controller.abort()
-  }, [path])
+  }, [path, load])
 
-  return result
+  return entry.path === path ? entry.result : { status: 'loading' } as const
+}
+
+function loadEndpoint<T>(path: string, signal: AbortSignal) {
+  return requestJson<T>(path, { signal })
+}
+
+async function loadHistory(path: string, signal: AbortSignal): Promise<History> {
+  const stored = storedToken()
+  if (!stored) return { events: [], completed_problems: [] }
+  return studentRequest<History>(path, { signal }, stored)
+}
+
+export function useEndpoint<T>(path: string) {
+  return useRemote(path, loadEndpoint<T>)
 }
 
 export function useProblems() {
   return useEndpoint<Problem[]>('/api/problems')
+}
+
+export function useHistory() {
+  return useRemote('/api/history', loadHistory)
+}
+
+export function inputExample(problem: ProblemDetail, test: PublicCase) {
+  return problem.parameters.map((name, index) => `${name}=${JSON.stringify(test.args[index])}`).join(', ')
 }

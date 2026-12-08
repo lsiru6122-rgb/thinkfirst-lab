@@ -42,7 +42,7 @@ export function Shell() {
       <footer className="site-footer">
         <div className="shell-width footer-inner">
           <span>ThinkFirst Lab · Coding 101 2027</span>
-          <span>第一階段介面預覽</span>
+          <span>第二階段 · 除錯練習</span>
         </div>
       </footer>
     </>
