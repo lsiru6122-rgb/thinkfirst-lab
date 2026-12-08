@@ -1,0 +1,17 @@
+
+> thinkfirst-lab-web@0.1.0 test:e2e
+> playwright test
+
+
+Running 7 tests using 1 worker
+
+  ✓  1 tests/e2e/practice.spec.ts:30:1 › 首頁讀取 API，四類題目均顯示完整規格 (1.8s)
+  ✓  2 tests/e2e/practice.spec.ts:53:1 › 編輯、取消重設、確認重設，導師功能仍列為待開放 (2.1s)
+  ✓  3 tests/e2e/practice.spec.ts:73:1 › 真實 API 回報語法錯誤與行列 (1.6s)
+  ✓  4 tests/e2e/practice.spec.ts:84:1 › 窄螢幕鍵盤切換分頁，教師與新學生歷程維持空狀態 (1.2s)
+  ✓  5 tests/e2e/practice.spec.ts:102:1 › 瀏覽器無法連線時顯示錯誤 (1.4s)
+  -  6 tests/e2e/practice.spec.ts:111:1 › Docker 執行、候選行、真實追蹤及提交後的紀錄
+  -  7 tests/e2e/practice.spec.ts:150:1 › 無限迴圈由 Docker 終止並顯示逾時
+
+  2 skipped
+  5 passed (11.1s)

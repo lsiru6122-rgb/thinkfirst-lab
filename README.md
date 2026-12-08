@@ -4,15 +4,12 @@ ThinkFirst Lab 是 Coding 101 2027 的 Python 除錯練習平台。第二階段�
 
 ## Windows 本機啟動
 
-1. 由團隊私有 GitHub 倉庫下載 ZIP 並解壓縮，或取得團隊提供的完整原始碼。
-2. 安裝並開啟 Docker Desktop，選擇 Linux 容器。等 Docker Desktop 顯示引擎已啟動。
-3. 在專案資料夾的檔案總管地址列輸入 `powershell` 後按 Enter。執行以下指令。
+1. 解壓縮交付 ZIP，開啟其中的 `thinkfirst-lab` 專案資料夾。
+2. 安裝並開啟 Docker Desktop，等待 Linux 容器引擎啟動。
+3. 雙擊 `Start_ThinkFirst_Lab.cmd`。第一次會建立本機設定和憑證，建置完成後會開啟瀏覽器。也可在自己的 Chrome 或 Edge 輸入 `http://127.0.0.1:3000/`。
+4. 雙擊 `Stop_ThinkFirst_Lab.cmd` 停止。再雙擊啟動檔即可重新開機，學習紀錄保留於本機資料卷。
 
-```powershell
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\start-windows.ps1
-```
-
-腳本建立本機 `.env`、生成 runner 憑證、建置映像、等待服務健康並開啟預設瀏覽器。若下載的檔案被 Windows 標示來自網路，可改用已核對的私有 Git clone 執行。第一次建置需要網路和 Docker 儲存空間，建議預留 10 GB。若 3000 已有服務，將 `.env` 的 `THINKFIRST_WEB_PORT` 改成其他可用連接埠。關閉服務可在專案資料夾執行 `docker compose down`，學習紀錄資料卷會保留。
+安裝、`.env` 設定、Windows 可能出現的安全提示和常見故障見 [Windows 安裝與操作](docs/windows-local.md)。
 
 ## Docker Compose 通用啟動
 
@@ -54,6 +51,16 @@ npm --prefix frontend run dev
 
 本次 Cloud 的 uv 與 npm 快取需位於可寫目錄。既有快取路徑為 `/workspace/work/uv-cache`、`/workspace/work/uv-python`、`/workspace/work/npm-cache`，對應 `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR`、`npm_config_cache`。正式部署可將 `VITE_API_BASE_URL` 設為 HTTPS API 網域，並在 API 的 `THINKFIRST_CORS_ORIGINS` 填前端的完整來源。Compose 使用同源代理。只在後端設定內部 runner 或後續模型憑證。
 
+## 資料庫初始化
+
+API 第一次啟動會從同一份 `backend/app/services/schema.sql` 建立資料庫表、索引和外鍵設定。原生開發也可在專案根目錄手動初始化。
+
+```sh
+uv run --directory backend --locked python -m app.init_db
+```
+
+可重複執行初始化。SQLite 資料由本機重新建立，源碼 ZIP 只附表結構和初始化程式。目錄與管理方式見 [交付清單](docs/stage2-handoff.md)。
+
 ## 練習操作
 
 - 從題庫開啟一題。題意、函式合約與公開測資在左側，Python 編輯器在中間。
@@ -84,7 +91,7 @@ npm --prefix frontend run build
 | `runner/` | 私有 broker、Docker 資源控制與容器內 Python 追蹤 |
 | `problems/` | 公開題意，另有供伺服器及團隊使用的隱藏案例與參考解 |
 | `tests/` | pytest API、AST 與真實隔離驗收 |
-| `scripts/` | Windows 啟動 |
+| `scripts/` | Windows 啟動及停止 |
 | `docs/` | PRD、架構、證據、協作紀錄與部署計畫 |
 
 - Git 來源與 `problems/private/` 僅供團隊私有倉庫。完整源碼可用 `git archive --format=zip --prefix=thinkfirst-lab/ -o thinkfirst-lab.zip HEAD` 匯出。原 PPT 含姓名，保留在工作區並排除於 Git 發布。SQLite、私密憑證、依賴目錄與暫存環境均由本機重建。
@@ -92,3 +99,5 @@ npm --prefix frontend run build
 - 逐項結果及實際畫面見 [測試報告](docs/phase-2-tests.md)。
 - Vercel 與 Compose 部署、費用及維護見 [部署規劃](docs/deployment.md)。
 - 任務與人工審查見 [階段待辦](docs/phase-2-review.md) 與 [AI 協作紀錄](docs/ai-log.md)。
+
+- Git 歷史還原、私人倉庫推送與三人協作見 [GitHub 私人倉庫](docs/github-private.md)。

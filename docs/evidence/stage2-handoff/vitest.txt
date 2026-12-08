@@ -1,0 +1,12 @@
+
+> thinkfirst-lab-web@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 /workspace/work/stage2-handoff/candidate/thinkfirst-lab/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  15:36:29
+   Duration  1.07s (transform 81ms, setup 0ms, import 273ms, tests 226ms, environment 417ms)

@@ -1,0 +1,12 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /workspace/work/stage2-handoff/candidate/thinkfirst-lab/backend
+configfile: pyproject.toml
+testpaths: ../tests
+plugins: anyio-4.16.0
+collected 24 items / 10 deselected / 14 selected
+
+test_api.py ........                                                     [ 57%]
+test_ast.py ......                                                       [100%]
+
+====================== 14 passed, 10 deselected in 0.23s =======================
