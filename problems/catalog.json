@@ -1,0 +1,30 @@
+[
+  {
+    "id": "array-boundary",
+    "title": "陣列邊界",
+    "category": "array-boundary",
+    "description": "從空陣列到最後一個元素，找出容易漏掉的索引。",
+    "difficulty": "入門"
+  },
+  {
+    "id": "binary-search",
+    "title": "二分搜尋",
+    "category": "binary-search",
+    "description": "縮小搜尋區間，檢查只剩一個元素時的行為。",
+    "difficulty": "基礎"
+  },
+  {
+    "id": "nested-loops",
+    "title": "巢狀迴圈",
+    "category": "nested-loops",
+    "description": "觀察內外層迴圈如何影響每一列的計數。",
+    "difficulty": "基礎"
+  },
+  {
+    "id": "recursion",
+    "title": "遞迴終止",
+    "category": "recursion",
+    "description": "從最小的輸入出發，追蹤呼叫何時停止。",
+    "difficulty": "進階"
+  }
+]

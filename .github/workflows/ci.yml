@@ -1,0 +1,45 @@
+name: Phase 1 checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.9'
+          python-version: '3.11'
+      - name: Install locked dependencies
+        run: |
+          uv sync --project backend --locked
+          npm --prefix frontend ci
+      - name: Check API
+        working-directory: backend
+        run: |
+          uv run --locked ruff check app ../tests
+          uv run --locked pytest
+      - name: Check frontend
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Browser smoke tests
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
