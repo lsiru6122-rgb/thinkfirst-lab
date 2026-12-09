@@ -9,14 +9,23 @@
 
 ## 2. 解壓並打開專案
 
-在檔案總管右鍵點 `ThinkFirst_Lab_Stage2.zip`，選 **全部解壓縮**。打開解壓後的 `thinkfirst-lab`。專案資料夾中應看見 `README.md`、`docker-compose.yml`、`Start_ThinkFirst_Lab.cmd`、`Stop_ThinkFirst_Lab.cmd` 和 `scripts` 資料夾。
+第一次使用時，在檔案總管右鍵點 `ThinkFirst_Lab_Stage2.1.zip`，選 **全部解壓縮**。打開解壓後的 `thinkfirst-lab`。專案資料夾中應看見 `README.md`、`docker-compose.yml`、`Start_ThinkFirst_Lab.cmd`、`Stop_ThinkFirst_Lab.cmd` 和 `scripts` 資料夾。已有第二階段資料時，請依下方的更新步驟操作。
 
-如果 Windows 把由網路下載的腳本標記為受限，先確認檔案來自團隊並核對交付的 SHA-256。可由團隊私有 GitHub 倉庫複製可信版本，或在確認 ZIP 後，於檔案內容使用 Windows 提供的單檔解除封鎖，再重新解壓縮。若學校電腦由管理員管控，請採用獲准的操作方式。
-
-可在下載資料夾開啟 PowerShell，計算 ZIP 的 SHA-256，並和交付的 `ThinkFirst_Lab_Stage2.zip.sha256` 核對。
+在團隊私人 GitHub Release 下載 ZIP 和校驗檔後，在下載資料夾開啟 PowerShell 核對 SHA-256。對確認可信的 ZIP，在檔案總管右鍵選 **內容 → 解除封鎖 → 套用**，也可用下列指令解除這一個檔案的下載標記，再解壓縮。
 
 ```powershell
-Get-FileHash .\ThinkFirst_Lab_Stage2.zip -Algorithm SHA256
+$zip = '.\ThinkFirst_Lab_Stage2.1.zip'
+$expected = ((Get-Content -LiteralPath "$zip.sha256" -TotalCount 1) -split '\s+')[0]
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
+    throw 'ZIP 校驗失敗，請重新下載並比對。'
+}
+Unblock-File -LiteralPath $zip
+```
+
+若已解壓且仍有 PowerShell 的下載封鎖提示，在專案目錄對已核驗的兩個腳本解除封鎖即可。啟停入口會使用程序層級的 `RemoteSigned`，請維持系統與帳號原有的執行原則。受學校管理的裝置請依管理員允許的方式處理。 [PowerShell Unblock-File](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/unblock-file)
+
+```powershell
+Unblock-File -LiteralPath '.\scripts\start-windows.ps1', '.\scripts\stop-windows.ps1'
 ```
 
 ## 3. 設定與啟動
@@ -30,7 +39,7 @@ Get-FileHash .\ThinkFirst_Lab_Stage2.zip -Algorithm SHA256
 
 ## 4. 停止與重新啟動
 
-雙擊 **Stop_ThinkFirst_Lab.cmd** 停止容器。再次雙擊 **Start_ThinkFirst_Lab.cmd** 可重啟。Docker 的學習資料卷會保留，同一台電腦使用同一個專案資料夾即可接回原資料。
+雙擊 **Stop_ThinkFirst_Lab.cmd** 停止容器，再雙擊 **Start_ThinkFirst_Lab.cmd** 重啟。使用同一個 Docker 引擎及 Compose 專案會接回既有資料卷。使用同一個 Chrome 或 Edge 設定檔和完整網址（例如 `http://127.0.0.1:3000/`），會接回該瀏覽器的匿名身分。`localhost`、`127.0.0.1`、不同連接埠和不同瀏覽器設定檔各自保存瀏覽器憑證。
 
 也可在專案資料夾的檔案總管地址列輸入 `powershell`，按 Enter 後使用下列指令。要從命令列驗收且避免開新瀏覽器，可在啟動指令末尾加上 `-NoBrowser`。
 
@@ -51,4 +60,43 @@ powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\stop-windows
 | 網頁顯示 503 或 runner 未就緒 | 在專案資料夾執行 `docker compose ps` 與 `docker compose logs runner --tail 30`。預設 runner 需要 WSL 2／Linux 容器的 cgroup v2 資源控制。交由隊員從日誌檢查隔離驗收，必要時換到具備該能力的主機。 |
 | 關掉 PowerShell 或瀏覽器，網站還在執行 | 使用 **Stop_ThinkFirst_Lab.cmd**，或執行 `docker compose stop`。 |
 
-Docker 啟動時會在本機初始化 SQLite。ZIP 附的是表結構與程式，`.env`、憑證與學習紀錄由本機重新生成。
+Docker 第一次啟動時會建立 SQLite。後續啟動會重用同一個資料卷和已存在的表。ZIP 附的是表結構與程式，學習紀錄保存在安裝時使用的 Docker 引擎內。
+
+## 6. 從第二階段安全更新
+
+1. 保留原來做練習的瀏覽器分頁。若曾關閉，可先試用瀏覽器的 **重新開啟關閉的分頁**，確認是否還能在原網址看到紀錄。
+2. 從原本 `D:\Thinkfirst\thinkfirst-lab` 雙擊 **Stop_ThinkFirst_Lab.cmd**。Docker Desktop 保持開啟。用下方方式確認及備份原資料卷。
+3. 把核對完成的 Stage 2.1 ZIP 解壓到暫存資料夾，再將其中 `thinkfirst-lab` 的內容複製到原專案目錄。保留原有 `.env`、同一 Compose 專案名稱及連接埠。請使用檔案總管的一般複製合併方式。
+4. 從原專案目錄雙擊 **Start_ThinkFirst_Lab.cmd**。在原分頁按 **Ctrl+R**，然後開啟 **學習歷程**。如果原分頁還有舊版憑證，且伺服器保有對應雜湊，更新版會沿用該身分。
+5. 先確認原三筆紀錄，再測試新執行及提交。依序重新整理、完全關閉並重開同一個瀏覽器設定檔、停止並啟動網站，最後完整退出並重開 Docker Desktop 後再啟動網站。每次都用同一個網址核對紀錄。使用另一個瀏覽器設定檔檢查學習歷程隔離。
+
+### 確認和備份既有 Docker 資料卷
+
+以下指令請在原專案的 PowerShell 執行。它們會停止服務，找出 API 實際掛載的 `learning` 資料卷，並唯讀匯出整個 SQLite 資料目錄到專案旁的備份資料夾。備份可能含匿名紀錄及憑證雜湊，請留在團隊的受控儲存位置。
+
+```powershell
+docker compose stop
+if ($LASTEXITCODE -ne 0) { throw '請先確認容器已停止。' }
+$api = docker compose ps --all --quiet api
+if (-not $api) { throw '找不到原本的 API 容器，請先確認舊資料卷。' }
+$mounts = docker inspect --format '{{json .Mounts}}' $api | ConvertFrom-Json
+$volume = ($mounts | Where-Object { $_.Type -eq 'volume' -and $_.Destination -eq '/var/lib/thinkfirst' }).Name
+if (-not $volume) { throw '找不到 API 的 SQLite 資料卷。' }
+docker volume inspect --format '{{.Name}}' $volume
+if ($LASTEXITCODE -ne 0) { throw '找不到原資料卷。' }
+$image = docker inspect --format '{{.Image}}' $api
+$backup = Join-Path (Split-Path -Parent $PWD.Path) ('thinkfirst-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $backup
+docker run --rm --pull=never --network none --user 0 --entrypoint /bin/tar `
+    --mount "type=volume,source=$volume,target=/learning,readonly" `
+    --mount "type=bind,source=$backup,target=/backup" `
+    $image -czf /backup/learning.tar.gz -C /learning .
+if ($LASTEXITCODE -ne 0) { throw '備份未完成，請先檢查 Docker 訊息。' }
+Get-FileHash -LiteralPath (Join-Path $backup 'learning.tar.gz') -Algorithm SHA256
+```
+
+### 舊紀錄仍未顯示時
+
+- 先確認原網址及 Chrome 或 Edge 設定檔。在第一次遷移前，以仍持有舊憑證的分頁開啟更新版。若新版已在同一設定檔建立另一個匿名身分，舊分頁只會使用自己的原憑證，兩份歷程各自保留。請保留原分頁，直到核對完成。
+- Compose 預設以專案名稱建立 `<專案名稱>_learning`。執行 `docker volume ls --filter label=com.docker.compose.volume=learning` 可查找卷名。若歷程顯示「請先建立登入階段」，請先確認原卷的 Compose 標籤與 Docker 引擎，再開始新練習。確認原服務已停止後，可回原目錄啟動，或在新目錄的 `.env` 以 `COMPOSE_PROJECT_NAME` 指向已核實的舊專案名稱，再核對 API 的掛載。例行更新使用 **Stop** 保留資料卷。`docker compose down -v`、刪除 volume 或 Docker Desktop 恢復原廠設定會移除資料。
+- 若舊版分頁憑證已遺失，或舊版已清除資料庫中的對應雜湊，更新版無法驗證紀錄屬於哪位匿名使用者。請保留原卷與備份供團隊檢查。不同 Docker 引擎和原生啟動的 `.data/` 各有自己的資料，切換前應先確認資料來源。

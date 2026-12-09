@@ -1,0 +1,12 @@
+  ✘  1 tests/e2e/practice.spec.ts:86:1 › 匿名歷程在重新整理及關閉與重開同一瀏覽器後保留 (20.0s)
+  ✘  2 tests/e2e/practice.spec.ts:121:1 › 從舊版原分頁接回匿名歷程後，新分頁可讀取原紀錄 (16.5s)
+    Error: expect(locator).toContainText(expected) failed
+    Expected substring: "語法錯誤"
+    Error: element(s) not found
+    Error: expect(locator).toContainText(expected) failed
+    Expected substring: "語法錯誤"
+    Error: element(s) not found
+  2 failed
+E           assert 401 == 200
+FAILED test_api.py::test_learning_history_survives_reopening_database_and_old_token_expiry
+1 failed, 24 deselected in 0.11s

@@ -124,7 +124,15 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
 }
 
 function storedToken() {
-  return window.sessionStorage.getItem(studentKey)
+  const persistent = window.localStorage.getItem(studentKey)
+  const legacy = window.sessionStorage.getItem(studentKey)
+  if (!legacy) return persistent
+
+  // A Stage 2 tab can still own a different history from the saved browser identity.
+  if (persistent && persistent !== legacy) return legacy
+  if (!persistent) window.localStorage.setItem(studentKey, legacy)
+  window.sessionStorage.removeItem(studentKey)
+  return legacy
 }
 
 async function tokenForStudent() {
@@ -132,7 +140,9 @@ async function tokenForStudent() {
   if (stored) return stored
   issuing ??= requestJson<{ token: string }>('/api/auth/anonymous', { method: 'POST' })
     .then(({ token }) => {
-      window.sessionStorage.setItem(studentKey, token)
+      const existing = storedToken()
+      if (existing) return existing
+      window.localStorage.setItem(studentKey, token)
       return token
     })
     .finally(() => { issuing = undefined })
@@ -146,8 +156,11 @@ async function studentRequest<T>(path: string, options: RequestInit = {}, token?
   try {
     return await requestJson<T>(path, { ...options, headers })
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401 && storedToken() === credential) {
-      window.sessionStorage.removeItem(studentKey)
+    // A history request can reach an API temporarily attached to a different volume.
+    if (token === undefined && error instanceof ApiError && error.status === 401) {
+      for (const storage of [window.localStorage, window.sessionStorage]) {
+        if (storage.getItem(studentKey) === credential) storage.removeItem(studentKey)
+      }
     }
     throw error
   }

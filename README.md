@@ -7,9 +7,9 @@ ThinkFirst Lab 是 Coding 101 2027 的 Python 除錯練習平台。第二階段�
 1. 解壓縮交付 ZIP，開啟其中的 `thinkfirst-lab` 專案資料夾。
 2. 安裝並開啟 Docker Desktop，等待 Linux 容器引擎啟動。
 3. 雙擊 `Start_ThinkFirst_Lab.cmd`。第一次會建立本機設定和憑證，建置完成後會開啟瀏覽器。也可在自己的 Chrome 或 Edge 輸入 `http://127.0.0.1:3000/`。
-4. 雙擊 `Stop_ThinkFirst_Lab.cmd` 停止。再雙擊啟動檔即可重新開機，學習紀錄保留於本機資料卷。
+4. 雙擊 `Stop_ThinkFirst_Lab.cmd` 停止，再雙擊啟動檔即可重啟網站。使用相同網址和瀏覽器設定檔，可查詢該匿名身分的學習歷程。
 
-安裝、`.env` 設定、Windows 可能出現的安全提示和常見故障見 [Windows 安裝與操作](docs/windows-local.md)。
+安裝、`.env` 設定、可信腳本解除封鎖及舊資料保留步驟見 [Windows 安裝與操作](docs/windows-local.md)。
 
 ## Docker Compose 通用啟動
 
@@ -59,7 +59,7 @@ API 第一次啟動會從同一份 `backend/app/services/schema.sql` 建立資�
 uv run --directory backend --locked python -m app.init_db
 ```
 
-可重複執行初始化。SQLite 資料由本機重新建立，源碼 ZIP 只附表結構和初始化程式。目錄與管理方式見 [交付清單](docs/stage2-handoff.md)。
+初始化可重複執行，會沿用已有的 SQLite 表及資料。Compose 使用 `learning` 資料卷，原生啟動預設使用 `.data/`。源碼 ZIP 只附表結構和初始化程式。 [交付清單](docs/stage2-handoff.md)
 
 ## 練習操作
 
@@ -97,6 +97,7 @@ npm --prefix frontend run build
 - Git 來源與 `problems/private/` 僅供團隊私有倉庫。完整源碼可用 `git archive --format=zip --prefix=thinkfirst-lab/ -o thinkfirst-lab.zip HEAD` 匯出。原 PPT 含姓名，保留在工作區並排除於 Git 發布。SQLite、私密憑證、依賴目錄與暫存環境均由本機重建。
 - 第二階段內容、差異及人工驗收見 [開發報告](docs/phase-2.md)。
 - 逐項結果及實際畫面見 [測試報告](docs/phase-2-tests.md)。
+- 匿名歷程重啟修復、Windows 更新與回歸結果見 [Stage 2.1 修復報告](docs/stage2.1.md)。
 - Vercel 與 Compose 部署、費用及維護見 [部署規劃](docs/deployment.md)。
 - 任務與人工審查見 [階段待辦](docs/phase-2-review.md) 與 [AI 協作紀錄](docs/ai-log.md)。
 

@@ -60,7 +60,10 @@ class Store:
         token = token_urlsafe(32)
         now = time.time()
         with self.connection(write=True) as connection:
-            connection.execute("UPDATE actors SET token_hash=NULL WHERE expires<? AND token_hash IS NOT NULL", (now,))
+            connection.execute(
+                "UPDATE actors SET token_hash=NULL WHERE role='teacher' AND expires<? AND token_hash IS NOT NULL",
+                (now,),
+            )
             connection.execute(
                 "INSERT INTO actors VALUES (?, ?, ?, ?, ?)",
                 (uuid4().hex, token_digest(token), role, class_id, now + TOKEN_LIFETIME),
@@ -69,8 +72,9 @@ class Store:
 
     def authenticate(self, token: str) -> Actor | None:
         with self.connection() as connection:
+            # Anonymous history keeps its owner while the browser holds the matching credential.
             row = connection.execute(
-                "SELECT id, role, class_id FROM actors WHERE token_hash=? AND expires>?",
+                "SELECT id, role, class_id FROM actors WHERE token_hash=? AND (role='student' OR expires>?)",
                 (token_digest(token), time.time()),
             ).fetchone()
         return Actor(**dict(row)) if row else None

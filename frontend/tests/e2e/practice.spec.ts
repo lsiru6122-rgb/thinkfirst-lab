@@ -1,6 +1,8 @@
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { chromium, expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 const realRunner = process.env.THINKFIRST_E2E_REAL === '1'
@@ -79,6 +81,77 @@ test('真實 API 回報語法錯誤與行列', async ({ page }) => {
   await page.getByRole('button', { name: '定位語法錯誤' }).click()
   await expect(page.locator('.monaco-editor .squiggly-error')).toBeVisible()
   await capture(page, '06-syntax.png')
+})
+
+test('匿名歷程在重新整理及關閉與重開同一瀏覽器後保留', async ({ baseURL, page }, testInfo) => {
+  const profile = await mkdtemp(join(tmpdir(), 'thinkfirst-profile-'))
+  const settings = { ...testInfo.project.use.launchOptions, baseURL }
+  try {
+    const first = await chromium.launchPersistentContext(profile, settings)
+    try {
+      const tab = await first.newPage()
+      await openEditor(tab)
+      await replaceCode(tab, 'def binary_search(arr, target)\n    return 0\n')
+      await tab.getByRole('button', { name: '執行', exact: true }).click()
+      await expect(tab.getByText('Python 語法錯誤', { exact: true })).toBeVisible()
+      await tab.getByRole('link', { name: '學習歷程' }).click()
+      await expect(tab.locator('tbody tr')).toContainText('語法錯誤')
+      await tab.reload()
+      await expect(tab.locator('tbody tr')).toContainText('語法錯誤')
+    } finally {
+      await first.close()
+    }
+
+    const reopened = await chromium.launchPersistentContext(profile, settings)
+    try {
+      const tab = await reopened.newPage()
+      await tab.goto('/history')
+      await expect(tab.locator('tbody tr')).toContainText('語法錯誤')
+      await tab.route('**/api/history', (route) => route.fulfill({
+        status: 401,
+        json: { code: 'UNAUTHENTICATED', message: '請先建立登入階段。' },
+      }))
+      await tab.reload()
+      await expect(tab.getByRole('alert')).toHaveText('請先建立登入階段。')
+      await tab.unroute('**/api/history')
+      await tab.reload()
+      await expect(tab.locator('tbody tr')).toContainText('語法錯誤')
+    } finally {
+      await reopened.close()
+    }
+
+    await page.goto('/history')
+    await expect(page.getByRole('heading', { name: '暫無學習紀錄' })).toBeVisible()
+  } finally {
+    await rm(profile, { recursive: true, force: true })
+  }
+})
+
+test('從舊版原分頁接回匿名歷程後，新分頁可讀取原紀錄', async ({ page, request, context }) => {
+  const anonymous = await request.post('/api/auth/anonymous')
+  expect(anonymous.status()).toBe(201)
+  const { token } = await anonymous.json() as { token: string }
+  const headers = { Authorization: `Bearer ${token}` }
+  const session = await request.post('/api/sessions', {
+    headers,
+    data: { problem_id: 'binary-search', request_id: randomUUID() },
+  })
+  expect(session.status()).toBe(201)
+  const { session_id } = await session.json() as { session_id: string }
+  const run = await request.post(`/api/sessions/${session_id}/run`, {
+    headers,
+    data: { code: 'def binary_search(arr, target)\n    return -1\n', request_id: randomUUID() },
+  })
+  expect(run.status()).toBe(200)
+  expect((await run.json()).status).toBe('syntax_error')
+
+  await page.goto('/')
+  await page.evaluate((legacyToken) => sessionStorage.setItem('thinkfirst.student-token', legacyToken), token)
+  await page.getByRole('link', { name: '學習歷程' }).click()
+  await expect(page.locator('tbody tr')).toContainText('語法錯誤')
+  const newTab = await context.newPage()
+  await newTab.goto('/history')
+  await expect(newTab.locator('tbody tr')).toContainText('語法錯誤')
 })
 
 test('窄螢幕鍵盤切換分頁，教師與新學生歷程維持空狀態', async ({ page }) => {

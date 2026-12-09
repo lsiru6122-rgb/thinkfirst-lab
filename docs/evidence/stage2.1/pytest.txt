@@ -1,0 +1,21 @@
+...............127.0.0.1 - - [09/Dec/2026 16:12:20] "POST /evaluate HTTP/1.1" 200 -
+127.0.0.1 - - [09/Dec/2026 16:12:38] "POST /evaluate HTTP/1.1" 200 -
+DOCKER QUALIFICATION process: {"cpu_seconds": 2, "file_denied": true, "memory_denied": true, "network_denied": true, "process_denied": true, "uid": 65532}
+array-boundary: starter 1/3, reference 8/8
+.127.0.0.1 - - [09/Dec/2026 16:12:43] "POST /evaluate HTTP/1.1" 200 -
+127.0.0.1 - - [09/Dec/2026 16:12:58] "POST /evaluate HTTP/1.1" 200 -
+binary-search: starter 1/3, reference 8/8
+.127.0.0.1 - - [09/Dec/2026 16:13:02] "POST /evaluate HTTP/1.1" 200 -
+127.0.0.1 - - [09/Dec/2026 16:13:20] "POST /evaluate HTTP/1.1" 200 -
+nested-loops: starter 2/3, reference 8/8
+.127.0.0.1 - - [09/Dec/2026 16:13:27] "POST /evaluate HTTP/1.1" 200 -
+127.0.0.1 - - [09/Dec/2026 16:13:40] "POST /evaluate HTTP/1.1" 200 -
+recursion: starter 2/4, reference 9/9
+.127.0.0.1 - - [09/Dec/2026 16:13:45] "POST /evaluate HTTP/1.1" 200 -
+.DOCKER NEGATIVE timeout, stdout bytes=0
+.DOCKER NEGATIVE memory_limit, stdout bytes=0
+.DOCKER NEGATIVE output_limit, stdout bytes=16384
+.DOCKER NEGATIVE runtime_error, stdout bytes=0
+.DOCKER NEGATIVE restricted, stdout bytes=0
+.
+25 passed in 113.92s (0:01:53)

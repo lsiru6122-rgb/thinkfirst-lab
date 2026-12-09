@@ -1,4 +1,6 @@
 import secrets
+import time
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -96,6 +98,33 @@ async def test_student_ownership_and_pending_tutor_are_enforced(client):
     assert (await client.post(path + "/hint", headers=other, json=hint)).status_code == 403
     assert (await client.post(path + "/hint", headers=owner, json=hint)).status_code == 501
     assert (await client.get("/api/teacher/summary?class_id=local", headers=owner)).status_code == 403
+
+
+async def test_learning_history_survives_reopening_database_and_old_token_expiry(open_client, monkeypatch):
+    key = secrets.token_urlsafe(32)
+    async with open_client(teacher_key=key) as first:
+        owner = await new_student(first)
+        session = await new_session(first, owner)
+        for mode in ("run", "submit"):
+            response = await run(first, owner, session, "def binary_search(arr, target)\n    return -1\n", mode)
+            assert response.status_code == 200
+            assert response.json()["status"] == "syntax_error"
+        original_history = (await first.get("/api/history", headers=owner)).json()
+        assert [event["mode"] for event in original_history["events"]] == ["submit", "run"]
+        teacher = await first.post("/api/auth/teacher", json={"key": key})
+        assert teacher.status_code == 201
+        teacher_headers = {"Authorization": "Bearer " + teacher.json()["token"]}
+
+    later = time.time() + 2 * 24 * 60 * 60
+    monkeypatch.setattr("app.services.store.time", SimpleNamespace(time=lambda: later))
+    async with open_client(teacher_key=key) as restarted:
+        other = await new_student(restarted)
+        reloaded = await restarted.get("/api/history", headers=owner)
+        assert reloaded.status_code == 200
+        assert reloaded.json() == original_history
+        assert (await restarted.get("/api/history", headers=other)).json()["events"] == []
+        assert (await restarted.get(f"/api/sessions/{session}/history", headers=other)).status_code == 403
+        assert (await restarted.get("/api/teacher/summary?class_id=local", headers=teacher_headers)).status_code == 401
 
 
 async def test_teacher_token_is_scoped_to_configured_role_and_class(open_client):

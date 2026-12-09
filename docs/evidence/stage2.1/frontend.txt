@@ -1,0 +1,32 @@
+All checks passed!
+> thinkfirst-lab-web@0.1.0 lint
+> eslint .
+
+--
+> thinkfirst-lab-web@0.1.0 typecheck
+> tsc --noEmit
+
+--
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:21:44
+--
+> thinkfirst-lab-web@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 2486 modules transformed.
+--
+✓ built in 8.79s
+  ✓  1 tests/e2e/practice.spec.ts:32:1 › 首頁讀取 API，四類題目均顯示完整規格 (2.5s)
+  ✓  2 tests/e2e/practice.spec.ts:55:1 › 編輯、取消重設、確認重設，導師功能仍列為待開放 (2.2s)
+  ✓  3 tests/e2e/practice.spec.ts:75:1 › 真實 API 回報語法錯誤與行列 (2.2s)
+  ✓  4 tests/e2e/practice.spec.ts:86:1 › 匿名歷程在重新整理及關閉與重開同一瀏覽器後保留 (6.2s)
+  ✓  5 tests/e2e/practice.spec.ts:121:1 › 從舊版原分頁接回匿名歷程後，新分頁可讀取原紀錄 (1.9s)
+  ✓  6 tests/e2e/practice.spec.ts:148:1 › 窄螢幕鍵盤切換分頁，教師與新學生歷程維持空狀態 (2.4s)
+  ✓  7 tests/e2e/practice.spec.ts:166:1 › 瀏覽器無法連線時顯示錯誤 (1.9s)
+  -  8 tests/e2e/practice.spec.ts:175:1 › Docker 執行、候選行、真實追蹤及提交後的紀錄
+  -  9 tests/e2e/practice.spec.ts:214:1 › 無限迴圈由 Docker 終止並顯示逾時
+  2 skipped
+  7 passed (23.4s)
