@@ -2,6 +2,8 @@
 
 交付 ZIP 的 `ThinkFirst_Lab_Stage2_History.bundle` 保存 `main` 的完整祖先提交。第一階段 `ce384bc` 與第二階段 `fc30177` 都保有原始提交作者和內容。交付整理的提交記錄在同一分支，個人後續開發請使用自己的 Git 身分。
 
+既有的 Windows 安裝可以在原資料夾接上團隊私人倉庫，日常更新由一鍵更新器完成。下文保留階段備份的歷史還原方式。 [現有安裝的 Git 增量更新](windows-update.md)
+
 ## 從 ZIP 還原
 
 在自己的 Windows 電腦安裝 Git。把 ZIP 全部解壓縮後，於包含 `thinkfirst-lab` 與 bundle 的外層資料夾開啟 PowerShell。複製到一個尚不存在的資料夾，避免覆蓋已經在操作的專案。

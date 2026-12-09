@@ -7,9 +7,9 @@
 - 安裝 Docker Desktop for Windows。依安裝精靈使用 WSL 2。如果安裝程式要求啟用 WSL 或重新開機，完成後再繼續。啟動 Docker Desktop，等待引擎就緒，並確認使用 Linux 容器。 [官方安裝步驟](https://docs.docker.com/desktop/setup/install/windows-install/)
 - 使用已安裝的 Chrome 或 Edge。一般驗收會由 Docker 安裝前後端依賴。若要把完整 Git 歷史還原成可提交的專案，再安裝 Git for Windows。 [Git for Windows](https://git-scm.com/install/windows)
 
-## 2. 解壓並打開專案
+## 2. 由階段 ZIP 還原備份
 
-第一次使用時，在檔案總管右鍵點 `ThinkFirst_Lab_Stage2.1.zip`，選 **全部解壓縮**。打開解壓後的 `thinkfirst-lab`。專案資料夾中應看見 `README.md`、`docker-compose.yml`、`Start_ThinkFirst_Lab.cmd`、`Stop_ThinkFirst_Lab.cmd` 和 `scripts` 資料夾。已有第二階段資料時，請依下方的更新步驟操作。
+日常安裝及更新由私人 GitHub 倉庫取得。需要從階段備份還原程式時，在檔案總管右鍵點 `ThinkFirst_Lab_Stage2.1.zip`，選 **全部解壓縮**。打開解壓後的 `thinkfirst-lab`。專案資料夾中應看見 `README.md`、`docker-compose.yml`、`Start_ThinkFirst_Lab.cmd`、`Stop_ThinkFirst_Lab.cmd` 和 `scripts` 資料夾。已有第二階段資料時，請依下方的更新步驟操作。 [Windows Git 增量更新](windows-update.md)
 
 在團隊私人 GitHub Release 下載 ZIP 和校驗檔後，在下載資料夾開啟 PowerShell 核對 SHA-256。對確認可信的 ZIP，在檔案總管右鍵選 **內容 → 解除封鎖 → 套用**，也可用下列指令解除這一個檔案的下載標記，再解壓縮。
 
@@ -65,10 +65,9 @@ Docker 第一次啟動時會建立 SQLite。後續啟動會重用同一個資料
 ## 6. 從第二階段安全更新
 
 1. 保留原來做練習的瀏覽器分頁。若曾關閉，可先試用瀏覽器的 **重新開啟關閉的分頁**，確認是否還能在原網址看到紀錄。
-2. 從原本 `D:\Thinkfirst\thinkfirst-lab` 雙擊 **Stop_ThinkFirst_Lab.cmd**。Docker Desktop 保持開啟。用下方方式確認及備份原資料卷。
-3. 把核對完成的 Stage 2.1 ZIP 解壓到暫存資料夾，再將其中 `thinkfirst-lab` 的內容複製到原專案目錄。保留原有 `.env`、同一 Compose 專案名稱及連接埠。請使用檔案總管的一般複製合併方式。
-4. 從原專案目錄雙擊 **Start_ThinkFirst_Lab.cmd**。在原分頁按 **Ctrl+R**，然後開啟 **學習歷程**。如果原分頁還有舊版憑證，且伺服器保有對應雜湊，更新版會沿用該身分。
-5. 先確認原三筆紀錄，再測試新執行及提交。依序重新整理、完全關閉並重開同一個瀏覽器設定檔、停止並啟動網站，最後完整退出並重開 Docker Desktop 後再啟動網站。每次都用同一個網址核對紀錄。使用另一個瀏覽器設定檔檢查學習歷程隔離。
+2. 在原專案目錄完成一次 Git 關聯，之後以 **Update_ThinkFirst_Lab.cmd** 從私人倉庫增量更新。Release ZIP 供階段備份。 [Git 初始化、更新與回退](windows-update.md)
+3. 在原分頁按 **Ctrl+R**，然後開啟 **學習歷程**。如果原分頁還有舊版憑證，且伺服器保有對應雜湊，更新版會沿用該身分。
+4. 先確認原三筆紀錄，再測試新執行及提交。依序重新整理、完全關閉並重開同一個瀏覽器設定檔、停止並啟動網站，最後完整退出並重開 Docker Desktop 後再啟動網站。每次都用同一個網址核對紀錄。使用另一個瀏覽器設定檔檢查學習歷程隔離。
 
 ### 確認和備份既有 Docker 資料卷
 

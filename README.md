@@ -4,12 +4,14 @@ ThinkFirst Lab 是 Coding 101 2027 的 Python 除錯練習平台。第二階段�
 
 ## Windows 本機啟動
 
-1. 解壓縮交付 ZIP，開啟其中的 `thinkfirst-lab` 專案資料夾。
+1. 開啟原本的 `thinkfirst-lab` 專案資料夾。首次安裝可從私人 GitHub 倉庫複製專案。
 2. 安裝並開啟 Docker Desktop，等待 Linux 容器引擎啟動。
 3. 雙擊 `Start_ThinkFirst_Lab.cmd`。第一次會建立本機設定和憑證，建置完成後會開啟瀏覽器。也可在自己的 Chrome 或 Edge 輸入 `http://127.0.0.1:3000/`。
 4. 雙擊 `Stop_ThinkFirst_Lab.cmd` 停止，再雙擊啟動檔即可重啟網站。使用相同網址和瀏覽器設定檔，可查詢該匿名身分的學習歷程。
 
 安裝、`.env` 設定、可信腳本解除封鎖及舊資料保留步驟見 [Windows 安裝與操作](docs/windows-local.md)。
+
+已安裝的 Windows 專案在原目錄完成一次 Git 關聯，接著雙擊 `Update_ThinkFirst_Lab.cmd` 進行備份、增量更新、重建及健康檢查。Release ZIP 為階段備份。 [一次性 Git 設定、更新及回退](docs/windows-update.md)
 
 ## Docker Compose 通用啟動
 
@@ -91,10 +93,10 @@ npm --prefix frontend run build
 | `runner/` | 私有 broker、Docker 資源控制與容器內 Python 追蹤 |
 | `problems/` | 公開題意，另有供伺服器及團隊使用的隱藏案例與參考解 |
 | `tests/` | pytest API、AST 與真實隔離驗收 |
-| `scripts/` | Windows 啟動及停止 |
+| `scripts/` | Windows 啟動、停止及安全更新 |
 | `docs/` | PRD、架構、證據、協作紀錄與部署計畫 |
 
-- Git 來源與 `problems/private/` 僅供團隊私有倉庫。完整源碼可用 `git archive --format=zip --prefix=thinkfirst-lab/ -o thinkfirst-lab.zip HEAD` 匯出。原 PPT 含姓名，保留在工作區並排除於 Git 發布。SQLite、私密憑證、依賴目錄與暫存環境均由本機重建。
+- Git 來源與 `problems/private/` 僅供團隊私有倉庫。完整源碼可用 `git archive --format=zip --prefix=thinkfirst-lab/ -o thinkfirst-lab.zip HEAD` 匯出。原 PPT 含姓名，保留在工作區並排除於 Git 發布。SQLite、私密憑證、依賴目錄與暫存環境由本機管理，更新時保留現有的資料卷和本機設定。
 - 第二階段內容、差異及人工驗收見 [開發報告](docs/phase-2.md)。
 - 逐項結果及實際畫面見 [測試報告](docs/phase-2-tests.md)。
 - 匿名歷程重啟修復、Windows 更新與回歸結果見 [Stage 2.1 修復報告](docs/stage2.1.md)。
