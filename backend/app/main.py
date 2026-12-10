@@ -14,6 +14,7 @@ from app.services.body_limit import BodyLimit
 from app.services.practice import RecentResults
 from app.services.runner_client import RunnerClient
 from app.services.store import Store
+from app.services.tutor import Tutor
 
 
 async def handle_http_error(_request: Request, error: HTTPException) -> JSONResponse:
@@ -35,18 +36,24 @@ async def handle_validation_error(
 
 def create_app(settings: Settings) -> FastAPI:
     store = Store(settings.database)
+    tutor = Tutor(store, settings)
 
     @asynccontextmanager
     async def lifespan(_app):
         store.initialize()
-        yield
+        try:
+            yield
+        finally:
+            if tutor.gate.connection is not None:
+                tutor.gate.connection.close()
 
-    web = FastAPI(title="ThinkFirst Lab API", version="0.2.0", lifespan=lifespan)
+    web = FastAPI(title="ThinkFirst Lab API", version="0.3.0", lifespan=lifespan)
     web.state.settings = settings
     web.state.store = store
     web.state.runner = RunnerClient(settings)
     web.state.rates = RateLimit(settings.requests_per_minute)
     web.state.results = RecentResults()
+    web.state.tutor = tutor
     web.include_router(health.router)
     web.include_router(problems.router)
     web.include_router(practice.router)

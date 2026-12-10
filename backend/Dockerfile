@@ -9,7 +9,8 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv uv sync --locked --no-dev --no-cache
 
 COPY backend/app ./app
-COPY problems/catalog.json ../problems/catalog.json
+COPY problems/catalog.json problems/tutor.json ../problems/
+COPY problems/private/solutions ../problems/private/solutions
 RUN chmod -R a+rX app ../problems && install -d -o 65532 -g 65532 /var/lib/thinkfirst
 USER 65532:65532
 

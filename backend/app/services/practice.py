@@ -5,11 +5,13 @@ from hashlib import sha256
 from threading import Lock
 
 from app.ast_guard.analysis import AnalysisLimit, analyse, candidates
+from app.ast_guard.normalization import normalized_hash
 from app.catalog import catalog
 from app.errors import AppError
 
 CACHE_TTL = 120
 CACHE_SIZE = 32
+STARTERS = {problem_id: normalized_hash(analyse(problem.starter_code).tree) for problem_id, problem in catalog.items()}
 
 
 class RecentResults:
@@ -54,6 +56,7 @@ def evaluate(state, actor, session_id, request, mode):
         return state.results.get(key)
 
     try:
+        counterexample = None
         if analysis.syntax:
             response = {
                 "status": "syntax_error", "public_results": [], "diagnostics": [],
@@ -62,6 +65,8 @@ def evaluate(state, actor, session_id, request, mode):
             }
         else:
             ran = state.runner.evaluate(problem.id, request.code, mode, traced)
+            if mode == "run" and ran.counterexample:
+                counterexample = ran.counterexample.model_dump()
             public = {case.id: case for case in problem.public_cases}
             if (
                 [item.case_id for item in ran.public_results] != list(public) or ran.trace.case_id != traced
@@ -93,7 +98,21 @@ def evaluate(state, actor, session_id, request, mode):
             "completed": mode == "submit" and response["status"] == "passed",
         })
         summary = {key: response[key] for key in ("status", "elapsed_ms", "passed", "total", "completed")}
-        response["ast_changed"] = state.store.finish(session, claim, analysis.fingerprint, summary)
+        learning = {
+            "normalized": normalized_hash(analysis.tree) if analysis.tree else None,
+            "starter": STARTERS[problem.id],
+            "cases": {case["case_id"]: case["status"] for case in response["public_results"]},
+            "evidence": {
+                "counterexample": counterexample,
+                "public": [
+                    {key: case[key] for key in ("case_id", "status", "actual")}
+                    for case in response["public_results"]
+                ],
+                "risks": [{key: hint[key] for key in ("rule_id", "line")} for hint in response["diagnostics"]],
+            },
+        }
+        summary, factors = state.store.finish(session, claim, analysis.fingerprint, summary, learning)
+        response.update(summary, score_factors=factors)
         state.results.add(key, response)
         return response
     except Exception:

@@ -1,6 +1,6 @@
 # 開源元件與授權清單
 
-下列版本取自第二階段實際安裝、容器或建置設定。應用使用其公開 API 與執行介面。修改範圍是專案的整合程式、題庫、AST 規則、測試與容器配置。完整 npm 與 Python 依賴版本及來源依 [npm lockfile](../frontend/package-lock.json) 與 [Python lockfile](../backend/uv.lock)。
+下列版本取自實際安裝、容器或建置設定。應用使用其公開 API 與執行介面。修改範圍是專案的整合程式、題庫、AST 規則、測試與容器配置。完整 npm 與 Python 依賴版本及來源依 [npm lockfile](../frontend/package-lock.json) 與 [Python lockfile](../backend/uv.lock)。
 
 | 元件 | 版本 | 宣告授權 | 用途與來源 |
 | --- | --- | --- | --- |
@@ -11,6 +11,7 @@
 | FastAPI、Pydantic | 0.165.2、2.14.4 | MIT | API 與驗證。 [FastAPI](https://github.com/fastapi/fastapi) · [Pydantic](https://github.com/pydantic/pydantic) |
 | Uvicorn、Starlette、HTTPX、python-dotenv | 0.56.0、1.10.0、0.29.0、1.2.4 | BSD-3-Clause | ASGI、HTTP 客戶端及環境變數。 [Uvicorn](https://github.com/encode/uvicorn) · [Starlette](https://github.com/Kludex/starlette) · [HTTPX](https://github.com/encode/httpx) · [python-dotenv](https://github.com/theskumar/python-dotenv) |
 | CPython、SQLite | Python 3.11.18，SQLite 3.40.1（API 容器） | PSF、Public Domain | AST、追蹤及匿名事件。 [Python](https://docs.python.org/3/license.html) · [SQLite](https://sqlite.org/copyright.html) |
+| Redis、redis-py | 7.2.17、6.4.0 | BSD-3-Clause、MIT | 原子鎖階及冷卻狀態。整合使用 Redis Lua 及公開客戶端 API。 [Redis](https://github.com/redis/redis/tree/7.2.17) · [redis-py](https://github.com/redis/redis-py/tree/v6.4.0) |
 | Docker Engine、Compose | 29.9.2、v2.40.3 | Apache-2.0 | 容器及本機服務。Docker Desktop 另有其使用條款。 [Moby](https://github.com/moby/moby) · [Compose](https://github.com/docker/compose) |
 | libseccomp、Nginx | 2.5.4-1+deb12u1、1.28.3（Alpine） | LGPL-2.1、BSD-2-Clause | 第二層 Linux 過濾及同源代理。 [libseccomp](https://github.com/seccomp/libseccomp) · [Nginx](https://nginx.org/LICENSE) |
 | pytest、Ruff、ESLint、Vitest、Playwright | 9.2.0、0.17.6、10.16.0、4.1.12、1.65.2 | MIT、MIT、MIT、MIT、Apache-2.0 | 自動化測試及檢查。 [pytest](https://github.com/pytest-dev/pytest) · [Ruff](https://github.com/astral-sh/ruff) · [ESLint](https://github.com/eslint/eslint) · [Vitest](https://github.com/vitest-dev/vitest) · [Playwright](https://github.com/microsoft/playwright) |

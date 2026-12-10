@@ -1,4 +1,21 @@
 services:
+  redis:
+    image: redis:7.2-alpine
+    user: redis
+    read_only: true
+    tmpfs: [/data]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 96m
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 32mb, --maxmemory-policy, allkeys-lru]
+    networks: [tutor]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 2s
+      retries: 6
+    restart: unless-stopped
+
   sandbox:
     profiles: ["build"]
     image: ${THINKFIRST_SANDBOX_IMAGE:-thinkfirst-sandbox:phase2}
@@ -47,9 +64,14 @@ services:
       THINKFIRST_CLASS_ID: ${THINKFIRST_CLASS_ID:-local}
       THINKFIRST_CORS_ORIGINS: ${THINKFIRST_CORS_ORIGINS:-}
       THINKFIRST_REQUESTS_PER_MINUTE: ${THINKFIRST_REQUESTS_PER_MINUTE:-12}
+      THINKFIRST_REDIS_URL: redis://redis:6379/0
+      THINKFIRST_TUTOR_AI_ENABLED: ${THINKFIRST_TUTOR_AI_ENABLED:-0}
+      THINKFIRST_TUTOR_AI_URL: ${THINKFIRST_TUTOR_AI_URL:-}
+      THINKFIRST_TUTOR_AI_MODEL: ${THINKFIRST_TUTOR_AI_MODEL:-}
+      THINKFIRST_TUTOR_AI_KEY: ${THINKFIRST_TUTOR_AI_KEY:-}
     volumes:
       - learning:/var/lib/thinkfirst
-    networks: [web, execution]
+    networks: [web, execution, tutor]
     healthcheck:
       test:
         - CMD
@@ -79,6 +101,8 @@ services:
 networks:
   web:
   execution:
+    internal: true
+  tutor:
     internal: true
 
 volumes:

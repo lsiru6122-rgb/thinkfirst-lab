@@ -1,6 +1,6 @@
 # ThinkFirst Lab
 
-ThinkFirst Lab 是 Coding 101 2027 的 Python 除錯練習平台。第二階段提供四道除錯題、Monaco 編輯器、Docker 真實執行與提交、AST 候選、逐步變數追蹤及匿名學習歷程。右側三階導師與預測保留介面及受保護的 API，等下一階段接上提示狀態機。開發與驗收依 [PRD v1.0](docs/PRD.md) 與 [原始提案](docs/reference/README.md)。
+ThinkFirst Lab 是 Coding 101 2027 的 Python 除錯練習平台。四道題目提供 Monaco 編輯、Docker 執行、AST 候選與逐步變數追蹤。完成各階輸出預測可解鎖下一階提示，提交通過後可查看 Think-First 思考指數。開發與驗收依 [PRD v1.0](docs/PRD.md) 與 [原始提案](docs/reference/README.md)。
 
 ## Windows 本機啟動
 
@@ -24,7 +24,7 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-瀏覽器開啟 `http://127.0.0.1:3000/`。如果 runner 啟動失敗，使用 `docker compose logs runner --tail 30`。預設要求 Linux cgroup v2 可實際限制資源。若 Docker 未能建立安全容器，網頁可顯示題目及編輯器，執行請求回報 503。單人受控 Cloud 驗收可顯式選擇 `process`，由 seccomp 及 Linux 硬限制啟動隔離容器。參照 [隔離模式](runner/README.md)。
+瀏覽器開啟 `http://127.0.0.1:3000/`。Compose 自動配置私人 Redis，無 AI 金鑰也可使用規則備援。可用 `docker compose exec -T redis redis-cli ping` 檢查鎖階服務。如果 runner 啟動失敗，使用 `docker compose logs runner --tail 30`。預設要求 Linux cgroup v2 可實際限制資源。若 Docker 未能建立安全容器，網頁可顯示題目及編輯器，執行請求回報 503。單人受控 Cloud 驗收可顯式選擇 `process`，由 seccomp 及 Linux 硬限制啟動隔離容器。 [隔離模式](runner/README.md)
 
 ## 原生開發
 
@@ -38,6 +38,12 @@ docker compose build sandbox
 ```
 
 從專案根目錄開三個終端機，各執行一項。下列 runner 指令從專案的 `.env` 載入設定，只傳給本機 broker。
+
+原生 API 要驗收提示時，先啟動獨立開發用 Redis，並在 `.env` 填入 `THINKFIRST_REDIS_URL=redis://127.0.0.1:6383/0`。使用整套 Compose 時由 Compose 自動設定。
+
+```sh
+docker run --detach --rm --name thinkfirst-dev-redis --publish 127.0.0.1:6383:6379 redis:7.2-alpine redis-server --save '' --appendonly no
+```
 
 ```sh
 uv run --project backend --locked --env-file .env python -m runner.broker
@@ -68,7 +74,8 @@ uv run --directory backend --locked python -m app.init_db
 - 從題庫開啟一題。題意、函式合約與公開測資在左側，Python 編輯器在中間。
 - 點 **執行** 會跑公開測資。結果顯示實際回傳、預期值、標準輸出、錯誤行與耗時。AST 面板可定位候選行。
 - 在 **變數追蹤** 選公開測資，再點執行。可逐步看變數、條件真偽、迴圈及函式深度。追蹤有步數與大小上限。
-- 點 **提交** 會加入隱藏測資，畫面顯示合計通過數。通過後可另開練習。重設只還原編輯器，匿名歷程可從上方導覽開啟。
+- 執行後在右欄索取提示，填入整數、整數列表、`null` 或「錯誤」。答對後按 **下一階**。錯誤預測須等候 15 秒才可再驗證。
+- 點 **提交** 會加入隱藏測資。通過後鎖定思考指數，顯示提示權重、有效修改與首次預測正確率。重設只還原編輯器，匿名歷程可從上方導覽開啟。
 - 題目採 Python 教學函式，使用函式回傳值比對預期結果。可使用常見內建函式、控制流程與資料結構。隔離器限制模組匯入與系統 I/O。
 
 ## 測試
@@ -82,7 +89,7 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-真實 Docker 驗收以 `THINKFIRST_TEST_DOCKER=1 uv run --directory backend --locked pytest -s` 啟用。已有本機 process 版驗收環境時，可額外設定 `THINKFIRST_TEST_RUNNER_PROFILE=process`。瀏覽器測試使用編譯後網站與真實 API。開發環境可用 `npm --prefix frontend run test:e2e` 啟動測試服務。驗收已啟動的 Compose 網站可設定 `THINKFIRST_E2E_BASE_URL=http://127.0.0.1:3000` 與 `THINKFIRST_E2E_REAL=1`，再執行同一指令。需先在 `frontend/` 執行 `npx playwright install chromium`，或以 `THINKFIRST_CHROMIUM` 指定相容的 Chromium。
+真實 Docker 驗收以 `THINKFIRST_TEST_DOCKER=1 uv run --directory backend --locked pytest -s` 啟用。已有本機 process 版驗收環境時，可額外設定 `THINKFIRST_TEST_RUNNER_PROFILE=process`。Redis 整合測試用 `THINKFIRST_TEST_REDIS_URL` 指向獨立測試用 Redis。瀏覽器測試使用編譯後網站與真實 API。驗收已啟動的 Compose 網站時，設定 `THINKFIRST_E2E_BASE_URL=http://127.0.0.1:3000`、`THINKFIRST_E2E_REAL=1` 與 `THINKFIRST_E2E_TUTOR=1`，執行 `npm --prefix frontend run test:e2e`。需先在 `frontend/` 執行 `npx playwright install chromium`，或以 `THINKFIRST_CHROMIUM` 指定相容的 Chromium。
 
 ## 專案與交付文件
 
@@ -100,6 +107,8 @@ npm --prefix frontend run build
 - 第二階段內容、差異及人工驗收見 [開發報告](docs/phase-2.md)。
 - 逐項結果及實際畫面見 [測試報告](docs/phase-2-tests.md)。
 - 匿名歷程重啟修復、Windows 更新與回歸結果見 [Stage 2.1 修復報告](docs/stage2.1.md)。
+- Stage 2、Stage 2.1 與基準 `main` 的差異見 [Stage 3 開發前核查](docs/stage3-audit.md)。
+- 提示、鎖階、計分與 Windows 驗收見 [Stage 3 開發及驗收](docs/stage3.md)。
 - Vercel 與 Compose 部署、費用及維護見 [部署規劃](docs/deployment.md)。
 - 任務與人工審查見 [階段待辦](docs/phase-2-review.md) 與 [AI 協作紀錄](docs/ai-log.md)。
 

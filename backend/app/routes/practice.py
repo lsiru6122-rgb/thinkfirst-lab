@@ -39,7 +39,7 @@ class HintRequest(Input):
 class VerifyRequest(Input):
     request_id: UUID
     prediction_id: str = Field(max_length=64)
-    answer: str = Field(max_length=256)
+    answer: str = Field(max_length=2048)
 
 
 class AdvanceRequest(Input):
@@ -105,7 +105,8 @@ def submit_code(session_id: str, body: Evaluation, request: Request, response: R
 def session_history(session_id: str, request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     actor = current_actor(request, "student")
-    return {"events": request.app.state.store.history(actor, session_id), "score_factors": None}
+    store = request.app.state.store
+    return {"events": store.history(actor, session_id), **store.learning_history(actor, session_id)}
 
 
 @router.get("/history")
@@ -113,25 +114,35 @@ def student_history(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     actor = current_actor(request, "student")
     store = request.app.state.store
-    return {"events": store.history(actor), "completed_problems": store.completed_problems(actor)}
+    return {
+        "events": store.history(actor), "completed_problems": store.completed_problems(actor),
+        **store.learning_history(actor),
+    }
 
 
-def pending_tutor(request: Request, session_id: str):
+def tutor_actor(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     actor = current_actor(request, "student")
-    request.app.state.store.get_session(session_id, actor)
-    raise AppError(501, "TUTOR_PENDING", "三階提示與預測驗證將於後續階段開放。")
+    request.app.state.rates.check("tutor:" + actor.id, 24)
+    return actor
+
+
+@router.get("/sessions/{session_id}/tutor")
+def tutor_status(session_id: str, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.tutor.status(current_actor(request, "student"), session_id)
 
 
 @router.post("/sessions/{session_id}/hint")
-def hint(session_id: str, _body: HintRequest, request: Request):
-    return pending_tutor(request, session_id)
+def hint(session_id: str, body: HintRequest, request: Request, response: Response):
+    return request.app.state.tutor.hint(tutor_actor(request, response), session_id, body)
 
 
 @router.post("/sessions/{session_id}/verify")
-def verify(session_id: str, _body: VerifyRequest, request: Request):
-    return pending_tutor(request, session_id)
+def verify(session_id: str, body: VerifyRequest, request: Request, response: Response):
+    return request.app.state.tutor.verify(tutor_actor(request, response), session_id, body)
 
 
 @router.post("/sessions/{session_id}/advance")
-def advance(session_id: str, _body: AdvanceRequest, request: Request):
-    return pending_tutor(request, session_id)
+def advance(session_id: str, body: AdvanceRequest, request: Request, response: Response):
+    return request.app.state.tutor.advance(tutor_actor(request, response), session_id, body)

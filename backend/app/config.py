@@ -17,6 +17,10 @@ class Settings:
     class_id: str = "local"
     allowed_origins: tuple[str, ...] = ()
     requests_per_minute: int = 12
+    redis_url: str = ""
+    tutor_ai_url: str = ""
+    tutor_ai_model: str = ""
+    tutor_ai_key: str = ""
 
     @classmethod
     def load(cls) -> "Settings":
@@ -39,6 +43,15 @@ class Settings:
         rate = int(env.get("THINKFIRST_REQUESTS_PER_MINUTE") or 12)
         if not 1 <= rate <= 120:
             raise ValueError("THINKFIRST_REQUESTS_PER_MINUTE must be between 1 and 120")
+        ai_url = ""
+        if env.get("THINKFIRST_TUTOR_AI_ENABLED") == "1":
+            ai_url = env.get("THINKFIRST_TUTOR_AI_URL") or ""
+            parsed = urlsplit(ai_url)
+            if (
+                parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment
+                or not env.get("THINKFIRST_TUTOR_AI_KEY") or not env.get("THINKFIRST_TUTOR_AI_MODEL")
+            ):
+                raise ValueError("The enabled tutor provider requires an HTTPS endpoint, model and server-side key")
         return cls(
             database=Path(env.get("THINKFIRST_DATABASE") or PROJECT / ".data" / "thinkfirst.sqlite3"),
             runner_url=(env.get("THINKFIRST_RUNNER_URL") or "").rstrip("/"),
@@ -47,4 +60,8 @@ class Settings:
             class_id=env.get("THINKFIRST_CLASS_ID") or "local",
             allowed_origins=origins,
             requests_per_minute=rate,
+            redis_url=env.get("THINKFIRST_REDIS_URL") or "",
+            tutor_ai_url=ai_url,
+            tutor_ai_model=env.get("THINKFIRST_TUTOR_AI_MODEL") or "",
+            tutor_ai_key=env.get("THINKFIRST_TUTOR_AI_KEY") or "",
         )

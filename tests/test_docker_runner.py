@@ -1,6 +1,7 @@
 import json
 import os
 import secrets
+import sqlite3
 import threading
 from http.server import ThreadingHTTPServer
 
@@ -52,7 +53,7 @@ async def docker_client(open_client, runner_connection):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("problem_id", list(catalog))
-async def test_four_starters_fail_and_reference_solutions_submit(docker_client: AsyncClient, problem_id):
+async def test_four_starters_fail_and_reference_solutions_submit(docker_client: AsyncClient, problem_id, tmp_path):
     client = docker_client
     headers = await new_student(client)
     session = await new_session(client, headers, problem_id)
@@ -64,6 +65,13 @@ async def test_four_starters_fail_and_reference_solutions_submit(docker_client: 
     assert initial["total"] == len(problem.public_cases)
     assert initial["diagnostics"]
     assert initial["ast_changed"] is False
+    assert "counterexample" not in initial
+    with sqlite3.connect(tmp_path / "tests.sqlite3") as database:
+        stored = database.execute("SELECT evidence FROM attempt_learning WHERE claim_id=?", (initial["run_id"],)).fetchone()
+    probe = json.loads(stored[0])["counterexample"]
+    hidden = json.loads((PROJECT / "problems" / "private" / "cases.json").read_text())[problem_id]
+    assert probe["args"] not in [case["args"] for case in hidden] + [case.args for case in problem.public_cases]
+    assert probe["actual"] != probe["expected"]
     trace = initial["trace"]
     assert trace["steps"] and all(step["line"] > 0 for step in trace["steps"])
     if problem_id == "binary-search":
@@ -83,6 +91,7 @@ async def test_four_starters_fail_and_reference_solutions_submit(docker_client: 
     result = submitted.json()
     assert result["passed"] == result["total"] == len(problem.public_cases) + 5
     assert result["completed"] and result["ast_changed"]
+    assert result["score"] == 100 and result["score_factors"]["effective"] == 1
     assert [item["case_id"] for item in result["public_results"]] == [case.id for case in problem.public_cases]
     assert {"cases", "reference_code", "hidden_results", "hidden_cases"}.isdisjoint(result)
     assert (await run(client, headers, session, code, "submit")).status_code == 409

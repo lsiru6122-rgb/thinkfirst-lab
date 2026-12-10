@@ -6,6 +6,7 @@ import { chromium, expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 const realRunner = process.env.THINKFIRST_E2E_REAL === '1'
+const realTutor = process.env.THINKFIRST_E2E_TUTOR === '1'
 const evidence = process.env.THINKFIRST_EVIDENCE_DIR
 
 async function capture(page: Page, filename: string) {
@@ -52,7 +53,7 @@ test('首頁讀取 API，四類題目均顯示完整規格', async ({ page, requ
   }
 })
 
-test('編輯、取消重設、確認重設，導師功能仍列為待開放', async ({ page }) => {
+test('編輯與重設可用，第一次執行前導師須等待執行結果', async ({ page }) => {
   const editor = await openEditor(page)
   await expect(page.getByRole('button', { name: '執行', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: '提交', exact: true })).toBeEnabled()
@@ -70,6 +71,54 @@ test('編輯、取消重設、確認重設，導師功能仍列為待開放', as
   await reset.click()
   await expect(editor.locator('.view-lines')).not.toContainText('local edit')
   await expect(reset).toBeDisabled()
+})
+
+test('真實執行後完成三階、刷新保存進度、鎖定指數並顯示歷程', async ({ page, request }) => {
+  test.skip(!realRunner || !realTutor, 'requires the qualified Docker runner and Redis')
+  await openEditor(page)
+  await page.getByRole('button', { name: '執行', exact: true }).click()
+  await expect(page.getByText('公開測資 1／3 通過')).toBeVisible()
+  const hint = page.getByRole('button', { name: '索取提示' })
+  const next = page.getByRole('button', { name: '下一階' })
+  const answer = page.getByRole('textbox', { name: '預測答案' })
+  const verify = page.getByRole('button', { name: '驗證預測' })
+  await hint.click()
+  await expect(page.getByText('規則備援', { exact: true })).toBeVisible()
+  await expect(next).toBeDisabled()
+  await answer.fill('-1')
+  await verify.click()
+  await expect(next).toBeEnabled()
+  await page.reload()
+  await expect(next).toBeEnabled()
+  await next.click()
+  await hint.click()
+  await expect(page.getByText('沙盒驗證的動態反例')).toBeVisible()
+  await expect(page.locator('.prediction code')).not.toContainText('arr=[5], target=5')
+  await capture(page, 'stage3-dynamic-counterexample.png')
+  await answer.fill('-1')
+  await verify.click()
+  await next.click()
+  await hint.click()
+  await expect(page.locator('.hint-content li')).toHaveCount(3)
+  await answer.fill('3')
+  await verify.click()
+  await expect(page.getByText('預測正確，三階引導已完成。')).toBeVisible()
+  await expect(next).toBeDisabled()
+
+  const response = await request.get('/api/problems/binary-search')
+  const detail = await response.json()
+  await replaceCode(page, detail.starter_code.replace('while left < right:', 'while left <= right:'))
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await expect(page.getByText('提交總計 8／8 通過')).toBeVisible()
+  await expect(page.getByText('Think-First 思考指數 70 分')).toBeVisible()
+  await expect(page.getByText('練習已完成，提示及計分已鎖定。')).toBeVisible()
+  await capture(page, 'stage3-completed-score.png')
+
+  await page.goto('/history')
+  await expect(page.getByText('提示與預測紀錄')).toBeVisible()
+  await expect(page.getByText('查看提示（規則備援）')).toHaveCount(3)
+  await expect(page.getByText('預測正確 · 首答')).toHaveCount(3)
+  await expect(page.getByText('70 分', { exact: true })).toBeVisible()
 })
 
 test('真實 API 回報語法錯誤與行列', async ({ page }) => {
@@ -164,7 +213,7 @@ test('窄螢幕鍵盤切換分頁，教師與新學生歷程維持空狀態', as
   await expect(page.getByRole('heading', { name: '程式碼編輯器' })).toBeVisible()
   await capture(page, '08-mobile.png')
   await page.keyboard.press('End')
-  await expect(page.getByRole('heading', { name: 'AI 導師' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '除錯導師' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await page.getByRole('link', { name: '學習歷程' }).click()
   await expect(page.getByRole('heading', { name: '暫無學習紀錄' })).toBeVisible()
