@@ -1,13 +1,14 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, CodeXml, FlaskConical, Info, Lightbulb, LockKeyhole, Play, RotateCcw, Send } from 'lucide-react'
+import { ArrowLeft, CodeXml, Info, Play, RotateCcw, Send } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { apiError, createPractice, evaluatePractice, inputExample, useEndpoint } from '../api'
-import type { ProblemDetail, RunResult } from '../api'
+import { apiError, createPractice, evaluatePractice, inputExample, loadTutor, useEndpoint } from '../api'
+import type { ProblemDetail, RunResult, TutorState } from '../api'
 import { AstResults, ExecutionResults, TraceResults } from '../components/PracticeResults'
 import type { EditorLocation } from '../components/PythonEditor'
 import { ConnectionError, Loading } from '../components/States'
 import { TabBar } from '../components/TabBar'
+import { ScoreDetails, TutorPanel } from '../components/TutorPanel'
 import { NotFoundPage } from './Problems'
 
 const PythonEditor = lazy(() => import('../components/PythonEditor'))
@@ -38,6 +39,7 @@ export function PracticePage() {
 }
 
 function Workspace({ problem }: { problem: ProblemDetail }) {
+  const sessionKey = `thinkfirst.practice.${problem.id}`
   const [code, setCode] = useState(problem.starter_code)
   const [activePane, setActivePane] = useState('problem')
   const [activeResult, setActiveResult] = useState('execution')
@@ -48,15 +50,36 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
   const [location, setLocation] = useState<EditorLocation>()
   const [busy, setBusy] = useState<'run' | 'submit' | null>(null)
   const [error, setError] = useState('')
-  const session = useRef<string>()
+  const [sessionId, setSessionId] = useState(() => window.sessionStorage.getItem(sessionKey) ?? undefined)
+  const [tutor, setTutor] = useState<TutorState | null>(null)
   const inflight = useRef<AbortController>()
   const changed = code !== problem.starter_code
   const attached = code === resultCode && result !== null
+  const completed = Boolean(result?.completed || tutor?.completed)
+  const factors = result?.score_factors ?? tutor?.score_factors
 
   useEffect(() => () => inflight.current?.abort(), [])
+  useEffect(() => {
+    if (!sessionId) return
+    const controller = new AbortController()
+    void loadTutor(sessionId, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setTutor((current) => current && current.version > data.version ? current : data)
+    }).catch((cause) => {
+      if (controller.signal.aborted) return
+      const failure = apiError(cause)
+      if (['UNAUTHENTICATED', 'FORBIDDEN', 'SESSION_NOT_FOUND'].includes(failure.code)) {
+        window.sessionStorage.removeItem(sessionKey)
+        setSessionId(undefined)
+        setTutor(null)
+      } else {
+        setError(failure.message)
+      }
+    })
+    return () => controller.abort()
+  }, [sessionId, sessionKey])
 
   async function execute(mode: 'run' | 'submit') {
-    if (inflight.current || result?.completed) return
+    if (inflight.current || completed) return
     const controller = new AbortController()
     inflight.current = controller
     setBusy(mode)
@@ -65,8 +88,13 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
     setLocation(undefined)
     setResult(null)
     try {
-      session.current ??= (await createPractice(problem.id, controller.signal)).session_id
-      const payload = await evaluatePractice(session.current, mode, code, traced, controller.signal)
+      const activeSession = sessionId ?? (await createPractice(problem.id, controller.signal)).session_id
+      if (controller.signal.aborted) return
+      if (!sessionId) {
+        window.sessionStorage.setItem(sessionKey, activeSession)
+        setSessionId(activeSession)
+      }
+      const payload = await evaluatePractice(activeSession, mode, code, traced, controller.signal)
       if (!controller.signal.aborted) {
         setResult(payload)
         setResultCode(code)
@@ -76,7 +104,12 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
       if (!controller.signal.aborted) {
         const failure = apiError(cause)
         if (['UNAUTHENTICATED', 'FORBIDDEN', 'SESSION_NOT_FOUND', 'PROBLEM_UPDATED'].includes(failure.code)) {
-          session.current = undefined
+          window.sessionStorage.removeItem(sessionKey)
+          setSessionId(undefined)
+          setTutor(null)
+        } else if (failure.code === 'SESSION_COMPLETED' && sessionId) {
+          const status = await loadTutor(sessionId, controller.signal).catch(() => null)
+          if (status && !controller.signal.aborted) setTutor(status)
         }
         setError(failure.message)
       }
@@ -95,7 +128,9 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
 
   function startOver() {
     if (!window.confirm('要另開練習並載入初始內容嗎？學習歷程會保留。')) return
-    session.current = undefined
+    window.sessionStorage.removeItem(sessionKey)
+    setSessionId(undefined)
+    setTutor(null)
     setCode(problem.starter_code)
     setResult(null)
     setError('')
@@ -117,7 +152,6 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
       <Link className="back-link" to="/problems"><ArrowLeft size={16} aria-hidden="true" /> 返回題庫</Link>
       <div className="page-heading practice-heading">
         <div><h1>{problem.title}</h1><p>Python 除錯練習室</p></div>
-        <span className="phase-tag"><FlaskConical size={16} aria-hidden="true" /> 第二階段驗收</span>
       </div>
       <div className="notice">
         <Info size={18} aria-hidden="true" />
@@ -158,13 +192,13 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
             />
           </Suspense>
           <div className="editor-actions">
-            <button className="button button-primary" type="button" disabled={busy !== null || !code.trim() || result?.completed} onClick={() => void execute('run')}>
+            <button className="button button-primary" type="button" disabled={busy !== null || !code.trim() || completed} onClick={() => void execute('run')}>
               <Play size={15} aria-hidden="true" /> 執行
             </button>
-            <button className="button button-secondary" type="button" disabled={busy !== null || !code.trim() || result?.completed} onClick={() => void execute('submit')}>
+            <button className="button button-secondary" type="button" disabled={busy !== null || !code.trim() || completed} onClick={() => void execute('submit')}>
               <Send size={15} aria-hidden="true" /> 提交
             </button>
-            {result?.completed && <button className="button button-secondary" type="button" onClick={startOver}>另開練習</button>}
+            {completed && <button className="button button-secondary" type="button" onClick={startOver}>另開練習</button>}
             <button className="button button-secondary reset-button" type="button" disabled={!changed || busy !== null} onClick={resetCode}>
               <RotateCcw size={15} aria-hidden="true" /> 重設
             </button>
@@ -172,25 +206,9 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
         </PracticePane>
 
         <PracticePane id="tutor" active={activePane}>
-          <div className="panel-title"><h2><Lightbulb size={18} aria-hidden="true" /> AI 導師</h2></div>
-          <div className="tutor-body">
-            <ol className="stages" aria-label="提示階段">
-              <li><span>L1</span> 概念定位反問</li>
-              <li><span>L2</span> 動態反例</li>
-              <li><span>L3</span> 自然語言邏輯拆解</li>
-            </ol>
-            <p className="tutor-pending">提示與預測驗證待第三階段開放。</p>
-            <button className="button button-secondary hint-button" type="button" disabled><LockKeyhole size={15} aria-hidden="true" /> 索取提示</button>
-            <fieldset className="prediction" disabled>
-              <legend>輸出預測</legend>
-              <label className="visually-hidden" htmlFor="prediction-answer">預測答案</label>
-              <input id="prediction-answer" placeholder="請先取得提示" />
-              <div className="prediction-actions">
-                <button className="button button-secondary" type="button">驗證預測</button>
-                <button className="button button-secondary" type="button">下一階</button>
-              </div>
-            </fieldset>
-          </div>
+          <TutorPanel key={sessionId ?? 'new'} problem={problem} sessionId={sessionId}
+            runId={result?.run_id ?? tutor?.run_id ?? null} state={tutor} completed={completed} busy={busy !== null}
+            onUpdate={setTutor} />
         </PracticePane>
       </div>
 
@@ -198,6 +216,7 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
         <TabBar id="result" label="除錯結果" tabs={resultTabs} active={activeResult} onChange={setActiveResult} />
         {busy && <p className="result-feedback" role="status">正在隔離環境{busy === 'submit' ? '驗證提交' : '執行公開測資'}…</p>}
         {error && <p className="result-feedback" role="alert">{error}</p>}
+        {factors && <ScoreDetails factors={factors} />}
         {result && !attached && <p className="result-feedback muted">下方結果對應上一次執行的版本。重新執行可更新候選行與追蹤。</p>}
         {resultTabs.map(({ id }) => (
           <div className="result-content" key={id} id={`result-panel-${id}`} role="tabpanel"

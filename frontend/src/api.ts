@@ -88,15 +88,41 @@ export type RunResult = {
   diagnostics: Diagnostic[]
   syntax_error: SyntaxIssue | null
   trace: { case_id: string; steps: TraceStep[]; truncated: boolean } | null
+  score: number | null
+  score_factors: ScoreFactors | null
+}
+
+export type Stage = 'L1' | 'L2' | 'L3'
+export type ScoreFactors = {
+  score: number; w: number; c_iter: number; r_verify: number
+  modified: number; effective: number; answered: number; first_correct: number
+}
+export type TutorState = {
+  stage: Stage; version: number; prediction_id: string | null; run_id: string | null
+  verified: boolean; can_advance: boolean; cooldown_until: number | null; completed: boolean
+  score_factors: ScoreFactors | null; correct?: boolean
+  hint: {
+    question: string; explanation: string; prediction_prompt: string; input: Value[]
+    line: number | null
+    source: 'ai' | 'rules'; input_kind: 'public_case' | 'public_spec' | 'sandbox_counterexample'
+  } | null
 }
 
 type HistoryEntry = Pick<RunResult, 'run_id' | 'mode' | 'status' | 'passed' | 'total' | 'ast_changed'> & {
   problem_id: string
   finished_at: string
   completed_at: string | null
+  hint_stage?: Stage | null
+  modified?: boolean
+  effective?: boolean
+  score_factors?: ScoreFactors | null
 }
 
-type History = { events: HistoryEntry[]; completed_problems: string[] }
+type LearningEvent = {
+  request_id: string; problem_id: string; stage: Stage; created_at: string
+} & ({ kind: 'hint'; source: 'rules' | 'ai' } | { kind: 'verify'; correct: boolean; first_attempt: boolean } | { kind: 'advance' })
+
+type History = { events: HistoryEntry[]; completed_problems: string[]; learning_events: LearningEvent[] }
 
 type Remote<T> = { status: 'loading' } | { status: 'error'; error: ApiError } | { status: 'ready'; data: T }
 
@@ -184,6 +210,17 @@ export function evaluatePractice(sessionId: string, mode: 'run' | 'submit', code
   })
 }
 
+export function loadTutor(sessionId: string, signal: AbortSignal) {
+  return studentRequest<TutorState>(`/api/sessions/${sessionId}/tutor`, { signal }, storedToken() ?? undefined)
+}
+
+export function updateTutor(sessionId: string, action: 'hint' | 'verify' | 'advance', fields: Record<string, string | number>, signal: AbortSignal) {
+  return studentRequest<TutorState>(`/api/sessions/${sessionId}/${action}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...fields, request_id: crypto.randomUUID() }), signal,
+  })
+}
+
 function useRemote<T>(path: string, load: (path: string, signal: AbortSignal) => Promise<T>) {
   const [entry, setEntry] = useState<{ path: string; result: Remote<T> }>(
     { path, result: { status: 'loading' } },
@@ -210,7 +247,7 @@ function loadEndpoint<T>(path: string, signal: AbortSignal) {
 
 async function loadHistory(path: string, signal: AbortSignal): Promise<History> {
   const stored = storedToken()
-  if (!stored) return { events: [], completed_problems: [] }
+  if (!stored) return { events: [], completed_problems: [], learning_events: [] }
   return studentRequest<History>(path, { signal }, stored)
 }
 

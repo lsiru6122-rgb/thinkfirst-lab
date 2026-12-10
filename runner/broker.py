@@ -9,7 +9,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import BoundedSemaphore
 
-from .docker_engine import CaseTimeout, DockerSandbox, FrameTooLarge, SandboxUnavailable
+from .counterexamples import boundary_probes
+from .docker_engine import (
+    CASE_WALL_SECONDS,
+    CaseTimeout,
+    DockerSandbox,
+    FrameTooLarge,
+    SandboxUnavailable,
+)
 
 ROOT = Path(__file__).resolve().parent.parent / "problems"
 MAX_REQUEST = 40 * 1024
@@ -45,6 +52,7 @@ class Broker:
             })
         hidden_passed = 0
         hidden_total = 0
+        counterexample = None
         if mode == "submit":
             hidden = self.hidden[problem["id"]]
             hidden_total = len(hidden)
@@ -53,11 +61,33 @@ class Broker:
                     raise SandboxUnavailable("job deadline reached")
                 result = self.sandbox.execute(code, problem["function_name"], case["args"], False)
                 hidden_passed += self.verdict(result, case["expected"]) == "passed"
+        else:
+            counterexample = self.counterexample(problem, code, outcomes, deadline)
         return {
             "public_results": outcomes, "trace": trace,
             "passed": hidden_passed + sum(case["status"] == "passed" for case in outcomes),
             "total": hidden_total + len(outcomes),
+            "counterexample": counterexample,
         }
+
+    def counterexample(self, problem, code, outcomes, deadline):
+        eligible = {"failed", "runtime_error"} if problem["id"] == "recursion" else {"failed"}
+        case = next((case for case, result in zip(problem["public_cases"], outcomes) if result["status"] in eligible), None)
+        if case is None:
+            return None
+        excluded = [item["args"] for item in problem["public_cases"] + self.hidden[problem["id"]]]
+        for index, (args, expected) in enumerate(boundary_probes(problem, case, code, excluded)):
+            if index == 2 or time.monotonic() + CASE_WALL_SECONDS + 1 >= deadline:
+                break
+            try:
+                result = self.sandbox.execute(code, problem["function_name"], args, False)
+            except SandboxUnavailable:
+                # The public run is already complete. Only demonstrated violations qualify as probes.
+                return None
+            status = self.verdict(result, expected)
+            if status in eligible:
+                return {"args": args, "expected": expected, "status": status, "actual": result["actual"]}
+        return None
 
     @staticmethod
     def verdict(result: dict, expected: int | list) -> str:

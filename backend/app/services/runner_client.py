@@ -45,11 +45,19 @@ class CaseResult(Strict):
     elapsed_ms: float | None
 
 
+class Counterexample(Strict):
+    args: list[int | list[int] | list[list[int]]]
+    expected: int | list[int]
+    status: Literal["failed", "runtime_error"]
+    actual: ScalarResult
+
+
 class Result(Strict):
     public_results: list[CaseResult] = Field(max_length=12)
     trace: Trace
     passed: int = Field(ge=0)
     total: int = Field(ge=1)
+    counterexample: Counterexample | None = None
 
 
 class RunnerClient:

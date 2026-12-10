@@ -11,6 +11,12 @@ from secrets import token_urlsafe
 from uuid import uuid4
 
 from app.errors import AppError
+from app.services.learning import (
+    attempt_metrics,
+    learning_events,
+    lock_score,
+    read_score,
+)
 
 TOKEN_LIFETIME = 24 * 60 * 60
 CLAIM_LIFETIME = 180
@@ -144,7 +150,7 @@ class Store:
         with self.connection(write=True) as connection:
             connection.execute("DELETE FROM attempts WHERE claim_id=? AND finished_at IS NULL", (claim_id,))
 
-    def finish(self, session, claim_id, ast_hash, summary) -> bool | None:
+    def finish(self, session, claim_id, ast_hash, summary, learning):
         when = utc_now()
         with self.connection(write=True) as connection:
             recent = connection.execute(
@@ -155,18 +161,32 @@ class Store:
             ast_changed = None if ast_hash is None else ast_hash != previous
             summary["ast_changed"] = ast_changed
             updated = connection.execute(
-                "UPDATE attempts SET finished_at=?, ast_hash=?, summary=?"
+                "UPDATE attempts SET finished_at=?, ast_hash=?"
                 " WHERE claim_id=? AND finished_at IS NULL",
-                (when, ast_hash, json.dumps(summary), claim_id),
+                (when, ast_hash, claim_id),
             )
             if updated.rowcount != 1:
                 raise AppError(409, "RUN_EXPIRED", "這次請求已逾時，請重新執行。")
+            summary.update(attempt_metrics(connection, session, claim_id, summary=summary, **learning))
+            factors = None
             if summary["completed"]:
                 connection.execute(
                     "UPDATE sessions SET completed_at=? WHERE id=? AND completed_at IS NULL",
                     (when, session["id"]),
                 )
-        return ast_changed
+                factors = lock_score(connection, session["id"])
+                summary["score"] = factors["score"]
+            connection.execute("UPDATE attempts SET summary=? WHERE claim_id=?", (json.dumps(summary), claim_id))
+        return summary, factors
+
+    def learning_history(self, actor: Actor, session_id: str | None = None):
+        with self.connection() as connection:
+            if session_id:
+                self.owner_session(connection, session_id, actor)
+            return {
+                "learning_events": learning_events(connection, actor.id, session_id),
+                "score_factors": read_score(connection, session_id) if session_id else None,
+            }
 
     def history(self, actor: Actor, session_id: str | None = None) -> list[dict]:
         with self.connection() as connection:
@@ -174,14 +194,18 @@ class Store:
                 self.owner_session(connection, session_id, actor)
             rows = connection.execute(
                 "SELECT sessions.id AS session_id, sessions.problem_id, sessions.completed_at,"
-                " attempts.claim_id AS run_id, attempts.mode, attempts.finished_at, attempts.summary"
+                " attempts.claim_id AS run_id, attempts.mode, attempts.finished_at, attempts.summary, scores.factors"
                 " FROM attempts JOIN sessions ON sessions.id=attempts.session_id"
+                " LEFT JOIN scores ON scores.session_id=sessions.id AND attempts.finished_at=sessions.completed_at"
                 " WHERE sessions.owner=? AND attempts.finished_at IS NOT NULL"
                 " AND (? IS NULL OR sessions.id=?) ORDER BY attempts.finished_at DESC LIMIT 100",
                 (actor.id, session_id, session_id),
             ).fetchall()
         return [
-            {**{key: row[key] for key in row.keys() if key != "summary"}, **json.loads(row["summary"])}
+            {
+                **{key: row[key] for key in row.keys() if key not in {"summary", "factors"}}, **json.loads(row["summary"]),
+                "score_factors": json.loads(row["factors"]) if row["factors"] else None,
+            }
             for row in rows
         ]
 

@@ -66,7 +66,7 @@ export function HomePage() {
         <div className="section-heading">
           <div>
             <h2 id="workflow-title">練習流程</h2>
-            <p>可先執行測資、查看候選行及追蹤變數。預測解鎖與思考指數將於後續階段開放。</p>
+          <p>用實際執行結果推演程式，答對預測再解鎖下一階。</p>
           </div>
         </div>
         <ol className="workflow-grid">

@@ -28,9 +28,17 @@ jobs:
           npm --prefix frontend ci
       - name: Build sandbox and check API
         run: |
+          docker run --detach --rm --name thinkfirst-ci-redis --publish 127.0.0.1:6383:6379 redis:7.2-alpine redis-server --save '' --appendonly no
+          for attempt in $(seq 1 15); do
+            if docker exec thinkfirst-ci-redis redis-cli ping | grep -qx PONG; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec thinkfirst-ci-redis redis-cli ping | grep -qx PONG
           docker compose build sandbox
           uv run --directory backend --locked ruff check app ../runner ../tests
-          THINKFIRST_TEST_DOCKER=1 uv run --directory backend --locked pytest
+          THINKFIRST_TEST_DOCKER=1 THINKFIRST_TEST_REDIS_URL=redis://127.0.0.1:6383/0 uv run --directory backend --locked pytest
       - name: Check frontend
         working-directory: frontend
         run: |
@@ -44,6 +52,8 @@ jobs:
           export THINKFIRST_RUNNER_TOKEN="$(openssl rand -hex 32)"
           export THINKFIRST_RUNNER_URL=http://127.0.0.1:8020
           export THINKFIRST_E2E_REAL=1
+          export THINKFIRST_E2E_TUTOR=1
+          export THINKFIRST_REDIS_URL=redis://127.0.0.1:6383/0
           uv run --project backend --locked python -m runner.broker &
           runner_pid=$!
           trap 'kill "$runner_pid" 2>/dev/null || true' EXIT

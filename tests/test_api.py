@@ -86,7 +86,7 @@ async def test_syntax_line_and_idempotent_operation(client):
     assert {"code", "stdout", "trace"}.isdisjoint(history.json()["events"][0])
 
 
-async def test_student_ownership_and_pending_tutor_are_enforced(client):
+async def test_student_ownership_and_tutor_run_requirement_are_enforced(client):
     owner = await new_student(client)
     other = await new_student(client)
     session = await new_session(client, owner)
@@ -96,7 +96,8 @@ async def test_student_ownership_and_pending_tutor_are_enforced(client):
     assert (await run(client, other, session, "pass")).status_code == 403
     hint = {"run_id": "unavailable", "request_id": str(uuid4())}
     assert (await client.post(path + "/hint", headers=other, json=hint)).status_code == 403
-    assert (await client.post(path + "/hint", headers=owner, json=hint)).status_code == 501
+    assert (await client.post(path + "/hint", headers=owner, json=hint)).status_code == 409
+    assert (await client.get(path + "/tutor", headers=other)).status_code == 403
     assert (await client.get("/api/teacher/summary?class_id=local", headers=owner)).status_code == 403
 
 
