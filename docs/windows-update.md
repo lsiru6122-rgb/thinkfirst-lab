@@ -24,7 +24,10 @@ if (-not (Test-Path -LiteralPath '.git')) {
     git init --initial-branch=main
     if ($LASTEXITCODE -ne 0) { throw 'Git 初始化失敗。' }
 }
-$origin = git config --get-all remote.origin.url
+$origin = & {
+    $PSNativeCommandUseErrorActionPreference = $false
+    git config --get-all remote.origin.url
+}
 if ($LASTEXITCODE -eq 1) {
     git remote add origin $url
     if ($LASTEXITCODE -ne 0) { throw '無法設定 GitHub 連線。' }

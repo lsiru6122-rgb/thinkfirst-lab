@@ -10,9 +10,20 @@ $ProjectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
 $EnvPath = Join-Path $ProjectPath '.env'
 
 function Invoke-Checked {
-    param([string]$Tool, [string[]]$Arguments, [string]$Failure)
-    & $Tool @Arguments
-    if ($LASTEXITCODE -ne 0) { throw $Failure }
+    param(
+        [string]$Tool,
+        [string[]]$Arguments,
+        [string]$Failure,
+        [int[]]$AllowedExitCodes = @(0)
+    )
+    $command = Get-Command -Name $Tool -ErrorAction Stop
+    # PS 5.1 can turn redirected stderr into errors, and PS 7 can do the same for nonzero exits.
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    $global:LASTEXITCODE = $null
+    & $command @Arguments
+    if ($null -eq $global:LASTEXITCODE) { throw "$Failure Could not start $Tool." }
+    if ($global:LASTEXITCODE -notin $AllowedExitCodes) { throw "$Failure Exit code: $global:LASTEXITCODE." }
 }
 
 function Assert-CleanTree {
@@ -31,8 +42,8 @@ function Connect-ExistingFiles {
         throw 'Files are already staged. Review the index before linking history.'
     }
     $savedIndex = $env:GIT_INDEX_FILE
-    $candidateIndex = (git rev-parse --path-format=absolute --git-path ('thinkfirst-index-' + [guid]::NewGuid().ToString('N')))
-    if ($LASTEXITCODE -ne 0) { throw 'Could not locate the Git index.' }
+    $indexName = 'thinkfirst-index-' + [guid]::NewGuid().ToString('N')
+    $candidateIndex = Invoke-Checked git @('rev-parse', '--path-format=absolute', '--git-path', $indexName) 'Could not locate the Git index.'
     $baseline = $null
     try {
         $env:GIT_INDEX_FILE = $candidateIndex
@@ -40,12 +51,11 @@ function Connect-ExistingFiles {
         foreach ($commit in @('0b8c434627164d882a19abd838eb8a30398d5476', '31dd91c58060932d135b0a75f09c03e99f4cd97c')) {
             Assert-Ancestor $commit $Target
             Invoke-Checked git @('read-tree', $commit) 'Could not read the official source snapshot.'
-            & git diff --quiet --no-ext-diff --
+            Invoke-Checked git @('diff', '--quiet', '--no-ext-diff', '--') 'Could not compare the existing project files.' -AllowedExitCodes @(0, 1)
             if ($LASTEXITCODE -eq 0) {
                 $baseline = $commit
                 break
             }
-            if ($LASTEXITCODE -ne 1) { throw 'Could not compare the existing project files.' }
         }
     } finally {
         $env:GIT_INDEX_FILE = $savedIndex
@@ -205,8 +215,8 @@ try {
     if ($hasState -and -not $Rollback) { throw 'An update is incomplete. Run recovery before updating again.' }
     if ($Rollback -and -not $hasState) { throw 'There is no incomplete update to recover.' }
 
-    $current = & git rev-parse --verify HEAD 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    $current = Invoke-Checked git @('rev-parse', '--verify', '--quiet', 'HEAD') 'Could not check the local HEAD.' -AllowedExitCodes @(0, 1)
+    if ($LASTEXITCODE -eq 1) {
         if (-not $Associate) { throw 'Run the one-time setup to attach the existing source files to Git history.' }
         $target = Invoke-Checked git @('rev-parse', '--verify', 'refs/remotes/origin/main') 'Fetch origin/main using the one-time setup first.'
         Connect-ExistingFiles $target

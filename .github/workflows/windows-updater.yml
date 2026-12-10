@@ -1,0 +1,33 @@
+name: Windows updater regression
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/update-windows.ps1'
+      - 'tests/windows-update-regression.ps1'
+      - '.github/workflows/windows-updater.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/update-windows.ps1'
+      - 'tests/windows-update-regression.ps1'
+      - '.github/workflows/windows-updater.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  updater:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/windows-update-regression.ps1
+      - name: PowerShell 7
+        shell: pwsh
+        run: ./tests/windows-update-regression.ps1
