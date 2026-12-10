@@ -71,23 +71,35 @@ Docker 第一次啟動時會建立 SQLite。後續啟動會重用同一個資料
 
 ### 確認和備份既有 Docker 資料卷
 
-以下指令請在原專案的 PowerShell 執行。它們會停止服務，找出 API 實際掛載的 `learning` 資料卷，並唯讀匯出整個 SQLite 資料目錄到專案旁的備份資料夾。備份可能含匿名紀錄及憑證雜湊，請留在團隊的受控儲存位置。
+以下指令請在原專案的 PowerShell 執行。這是手動備份流程，會先確認資料卷及獨立備份工具，再停止服務，以唯讀方式匯出 SQLite 資料目錄。由 Git 更新時，更新器會另行驗證 SQLite 還原結果。備份可能含匿名紀錄及憑證雜湊，請留在團隊的受控儲存位置。 [Windows Git 增量更新](windows-update.md#3-日常更新)
 
 ```powershell
-docker compose stop
-if ($LASTEXITCODE -ne 0) { throw '請先確認容器已停止。' }
 $api = docker compose ps --all --quiet api
-if (-not $api) { throw '找不到原本的 API 容器，請先確認舊資料卷。' }
+if ($LASTEXITCODE -ne 0 -or -not $api) { throw '找不到原本的 API 容器，請先確認舊資料卷。' }
 $mounts = docker inspect --format '{{json .Mounts}}' $api | ConvertFrom-Json
 $volume = ($mounts | Where-Object { $_.Type -eq 'volume' -and $_.Destination -eq '/var/lib/thinkfirst' }).Name
-if (-not $volume) { throw '找不到 API 的 SQLite 資料卷。' }
+if ($LASTEXITCODE -ne 0 -or -not $volume) { throw '找不到 API 的 SQLite 資料卷。' }
 docker volume inspect --format '{{.Name}}' $volume
 if ($LASTEXITCODE -ne 0) { throw '找不到原資料卷。' }
-$image = docker inspect --format '{{.Image}}' $api
+$reference = 'python:3.11-slim-bookworm'
+$cached = docker image ls --quiet $reference
+if ($LASTEXITCODE -ne 0) { throw '無法檢查備份映像。' }
+if (-not $cached) {
+    docker pull $reference
+    if ($LASTEXITCODE -ne 0) { throw '無法下載備份映像。' }
+}
+$image = docker image inspect --format '{{.Id}}' $reference
+if ($LASTEXITCODE -ne 0 -or $image -notmatch '^sha256:[0-9a-f]{64}$') { throw '無法解析備份映像。' }
 $backup = Join-Path (Split-Path -Parent $PWD.Path) ('thinkfirst-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-New-Item -ItemType Directory -Path $backup
+New-Item -ItemType Directory -Path $backup -ErrorAction Stop
+docker run --rm --pull=never --network none --entrypoint /bin/sh `
+    --mount "type=bind,source=$backup,target=/backup" `
+    $image -ec 'tar --version && touch /backup/.write-test && rm /backup/.write-test'
+if ($LASTEXITCODE -ne 0) { throw '備份工具或備份目錄無法使用。' }
+docker compose stop
+if ($LASTEXITCODE -ne 0) { throw '請先確認容器已停止。' }
 docker run --rm --pull=never --network none --user 0 --entrypoint /bin/tar `
-    --mount "type=volume,source=$volume,target=/learning,readonly" `
+    --mount "type=volume,source=$volume,target=/learning,readonly,volume-nocopy" `
     --mount "type=bind,source=$backup,target=/backup" `
     $image -czf /backup/learning.tar.gz -C /learning .
 if ($LASTEXITCODE -ne 0) { throw '備份未完成，請先檢查 Docker 訊息。' }

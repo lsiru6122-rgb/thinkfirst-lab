@@ -14,14 +14,19 @@ function Invoke-Checked {
         [string]$Tool,
         [string[]]$Arguments,
         [string]$Failure,
-        [int[]]$AllowedExitCodes = @(0)
+        [int[]]$AllowedExitCodes = @(0),
+        [string]$InputText
     )
     $command = Get-Command -Name $Tool -ErrorAction Stop
     # PS 5.1 can turn redirected stderr into errors, and PS 7 can do the same for nonzero exits.
     $ErrorActionPreference = 'Continue'
     $PSNativeCommandUseErrorActionPreference = $false
     $global:LASTEXITCODE = $null
-    & $command @Arguments
+    if ($PSBoundParameters.ContainsKey('InputText')) {
+        $InputText | & $command @Arguments
+    } else {
+        & $command @Arguments
+    }
     if ($null -eq $global:LASTEXITCODE) { throw "$Failure Could not start $Tool." }
     if ($global:LASTEXITCODE -notin $AllowedExitCodes) { throw "$Failure Exit code: $global:LASTEXITCODE." }
 }
@@ -87,29 +92,25 @@ function Get-ComposePlan {
     }
     $volume = $config.volumes.PSObject.Properties[$mounts[0].source].Value.name
     if (-not $volume -or -not $config.name) { throw 'Could not resolve the existing Compose project and volume names.' }
-    $image = $config.services.api.image
-    if (-not $image) { $image = "$($config.name)-api" }
     [pscustomobject]@{
         Project = $config.name
         Volume = $volume
         Database = $database
         Address = [string]$bindings[0].host_ip
         Port = [string]$bindings[0].published
-        Image = $image
     }
 }
 
-function Get-ApiImage {
+function Assert-ApiVolume {
     param($Plan, [switch]$RequireContainer)
     $api = @(Invoke-Checked docker @('compose', 'ps', '--all', '--quiet', 'api') 'Could not identify the API container.')
     if ($api.Count -eq 0 -and -not $RequireContainer) {
-        return (Invoke-Checked docker @('image', 'inspect', '--format', '{{.Id}}', $Plan.Image) 'The existing API image is required for backup. Start the installed version and retry.')
+        return
     }
     if ($api.Count -ne 1) { throw 'Expected one API container for this Compose project.' }
     $mounts = (Invoke-Checked docker @('inspect', '--format', '{{json .Mounts}}', $api[0]) 'Could not verify the API volume.') | ConvertFrom-Json
     $activeVolume = ($mounts | Where-Object { $_.Type -eq 'volume' -and $_.Destination -eq '/var/lib/thinkfirst' }).Name
     if ($activeVolume -ne $Plan.Volume) { throw 'The API container is using a different volume. Check the project configuration.' }
-    return (Invoke-Checked docker @('inspect', '--format', '{{.Image}}', $api[0]) 'Could not identify the existing API image.')
 }
 
 function Get-VolumeIdentity {
@@ -137,28 +138,112 @@ function Assert-ComposePlan {
     }
 }
 
-function Save-Backup {
-    param($Update, [string]$Image)
+function New-BackupFolder {
     $root = Join-Path (Split-Path -Parent $ProjectPath) 'ThinkFirst-backups'
     $folder = Join-Path $root ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $null = New-Item -ItemType Directory -Path $folder -Force
-    Copy-Item -LiteralPath $EnvPath -Destination (Join-Path $folder '.env')
-    $tar = @('run', '--rm', '--pull=never', '--network', 'none', '--user', '0', '--entrypoint', '/bin/tar')
-    Invoke-Checked docker ($tar + @(
-        '--mount', "type=volume,source=$($Update.Plan.Volume),target=/learning,readonly,volume-nocopy",
-        '--mount', "type=bind,source=$folder,target=/backup",
-        $Image, '-czf', '/backup/learning.tar.gz', '-C', '/learning', '.'
-    )) 'Could not back up the SQLite volume.'
-    $entries = Invoke-Checked docker ($tar + @(
-        '--mount', "type=bind,source=$folder,target=/backup,readonly",
-        $Image, '-tzf', '/backup/learning.tar.gz'
-    )) 'Could not verify the SQLite backup.'
-    $databaseEntry = './' + $Update.Plan.Database.Substring('/var/lib/thinkfirst/'.Length)
-    if (($entries -notcontains $databaseEntry) -or
-        (Get-FileHash -LiteralPath (Join-Path $folder '.env') -Algorithm SHA256).Hash -ne $Update.EnvHash) {
-        throw 'The backup does not contain the existing SQLite database and .env.'
-    }
     return $folder
+}
+
+function Get-BackupImage {
+    # Same official Python distribution as the app, with its own lifecycle.
+    $reference = 'python:3.11-slim-bookworm'
+    $cached = Invoke-Checked docker @('image', 'ls', '--quiet', $reference) 'Could not check for the backup image.'
+    if (-not $cached) {
+        Invoke-Checked docker @('pull', $reference) 'Could not download the backup image.' | Out-Host
+    }
+    $image = Invoke-Checked docker @('image', 'inspect', '--format', '{{.Id}}', $reference) 'Could not resolve the backup image.'
+    if ($image -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Docker returned an invalid backup image ID.' }
+    return $image
+}
+
+function Invoke-BackupTool {
+    param($Update, [string]$Image, [ValidateSet('probe', 'backup')][string]$Mode)
+
+    # Keep the helper in this file so it is available before the updater switches Git versions.
+    $program = @'
+import gzip
+import shutil
+import sqlite3
+import sys
+import tarfile
+import tempfile
+from contextlib import closing
+from pathlib import Path
+
+
+def archive_and_verify(source, db_name, archive_path):
+    with tarfile.open(archive_path, "x:gz") as archive:
+        archive.add(source, arcname=".")
+
+    # Read through the gzip trailer to check CRC and detect truncation.
+    with gzip.open(archive_path, "rb") as compressed:
+        while compressed.read(1024 * 1024):
+            pass
+
+    # SQLite may replay WAL or journal data. Let it write only to a disposable copy.
+    with tempfile.TemporaryDirectory() as restore_dir, tarfile.open(archive_path, "r:gz") as archive:
+        restored = Path(restore_dir)
+        for suffix in ("", "-wal", "-journal"):
+            name = db_name + suffix
+            try:
+                entry = archive.getmember("./" + name)
+            except KeyError:
+                if not suffix:
+                    raise RuntimeError("The SQLite database is missing from the archive.") from None
+                continue
+            if not entry.isfile():
+                raise RuntimeError("The archived SQLite file is not a regular file: " + name)
+            with archive.extractfile(entry) as source_file, (restored / name).open("wb") as copy:
+                shutil.copyfileobj(source_file, copy)
+        uri = (restored / db_name).as_uri() + "?mode=rw"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise RuntimeError("SQLite integrity_check failed on the restored backup.")
+
+
+mode, db_name = sys.argv[1:]
+learning = Path("/learning")
+backup = Path("/backup")
+with (learning / db_name).open("rb") as db_file:
+    if db_file.read(16) != b"SQLite format 3\x00":
+        raise RuntimeError("The existing volume does not contain an initialized SQLite database.")
+
+if mode == "probe":
+    with tempfile.TemporaryDirectory() as probe_source, tempfile.TemporaryDirectory(dir=backup) as probe_output:
+        source = Path(probe_source)
+        with closing(sqlite3.connect(source / "probe.sqlite3")) as db:
+            db.execute("CREATE TABLE probe (value INTEGER)")
+            db.execute("INSERT INTO probe VALUES (1)")
+            db.commit()
+        archive_and_verify(source, "probe.sqlite3", Path(probe_output) / "probe.tar.gz")
+else:
+    partial = backup / "learning.tar.gz.partial"
+    archive_and_verify(learning, db_name, partial)
+    partial.rename(backup / "learning.tar.gz")
+'@
+
+    $database = $Update.Plan.Database.Substring('/var/lib/thinkfirst/'.Length)
+    $failure = if ($Mode -eq 'probe') { 'Could not validate the SQLite backup tools before stopping services.' } else { 'Could not create a recoverable SQLite backup.' }
+    Invoke-Checked docker @(
+        'run', '--rm', '--interactive', '--pull=never', '--network', 'none', '--user', '0', '--entrypoint', 'python',
+        '--mount', "type=volume,source=$($Update.Plan.Volume),target=/learning,readonly,volume-nocopy",
+        '--mount', "type=bind,source=$($Update.Backup),target=/backup",
+        $Image, '-B', '-', $Mode, $database
+    ) $failure -InputText $program
+}
+
+function Save-Backup {
+    param($Update, [string]$Image)
+    $envCopy = Join-Path $Update.Backup '.env'
+    Copy-Item -LiteralPath $EnvPath -Destination $envCopy
+    if ((Get-FileHash -LiteralPath $envCopy -Algorithm SHA256).Hash -ne $Update.EnvHash) {
+        throw 'The backup .env does not match the existing installation.'
+    }
+    Invoke-BackupTool $Update $Image 'backup'
+    $archive = Join-Path $Update.Backup 'learning.tar.gz'
+    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath "$archive.sha256" -Value "$hash  learning.tar.gz" -Encoding Ascii
 }
 
 function Stop-RecordedProject {
@@ -177,7 +262,7 @@ function Start-AndCheck {
     $script:StartAttempted = $true
     Invoke-Checked docker @('compose', 'up', '-d', '--build', '--wait', '--wait-timeout', '120') 'Compose build, startup or health check failed.'
     Assert-ComposePlan $Update
-    $null = Get-ApiImage $Update.Plan -RequireContainer
+    Assert-ApiVolume $Update.Plan -RequireContainer
     $address = $Update.Plan.Address
     if (-not $address -or $address -eq '0.0.0.0') { $address = '127.0.0.1' }
     if ($address -eq '::') { $address = '::1' }
@@ -194,6 +279,7 @@ $recoveryPath = $null
 $lock = $null
 $startAttempted = $false
 $stoppedForBackup = $false
+$servicesBeforeBackup = @()
 Push-Location -LiteralPath $ProjectPath
 try {
     if ($Associate -and $Rollback) { throw 'Choose either association or rollback.' }
@@ -260,7 +346,7 @@ try {
         $envHash = (Get-FileHash -LiteralPath $EnvPath -Algorithm SHA256).Hash
         $plan = Get-ComposePlan
         $identity = Get-VolumeIdentity $plan.Volume
-        $image = Get-ApiImage $plan
+        Assert-ApiVolume $plan
         $state = [pscustomobject]@{
             Previous = $current
             Target = $target
@@ -268,14 +354,18 @@ try {
             EnvHash = $envHash
             Plan = $plan
             VolumeIdentity = $identity
-            Backup = $null
+            Backup = New-BackupFolder
         }
+        $backupImage = Get-BackupImage
+        Invoke-BackupTool $state $backupImage 'probe'
+        Assert-ComposePlan $state
+        $servicesBeforeBackup = @(Invoke-Checked docker @('compose', 'ps', '--services', '--status', 'running') 'Could not record running services.')
         Write-Host "Backing up Compose project $($plan.Project), volume $($plan.Volume)."
-        Invoke-Checked docker @('compose', 'stop') 'Could not stop the existing site.'
         $stoppedForBackup = $true
+        Invoke-Checked docker @('compose', 'stop') 'Could not stop the existing site.'
         Assert-DataLocation $state
-        $state.Backup = Save-Backup $state $image
-        Write-Host "Backup: $($state.Backup)"
+        Save-Backup $state $backupImage
+        Write-Host "Verified SQLite backup: $($state.Backup)"
         Copy-Item -LiteralPath $PSCommandPath -Destination $recoveryPath -Force
         $record = $state | ConvertTo-Json -Depth 5
         Set-Content -LiteralPath (Join-Path $state.Backup 'update.json') -Value $record -Encoding UTF8
@@ -300,8 +390,18 @@ try {
     if ($statePath -and (Test-Path -LiteralPath $statePath)) {
         Write-Host "Recovery from $ProjectPath (PowerShell):"
         Write-Host "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File `"$recoveryPath`" -ProjectPath `"$ProjectPath`" -Rollback"
-    } elseif ($stoppedForBackup) {
-        Write-Host 'The update did not change the installed code. You can start it with Start_ThinkFirst_Lab.cmd.'
+    } elseif ($stoppedForBackup -and $servicesBeforeBackup.Count -gt 0) {
+        try {
+            if ((Invoke-Checked git @('rev-parse', 'HEAD') 'Could not verify the original commit.') -ne $state.Previous) {
+                throw 'The installed commit changed during the backup.'
+            }
+            Assert-ComposePlan $state
+            Invoke-Checked docker (@('compose', 'start') + $servicesBeforeBackup) 'Could not restart the original services.'
+            Write-Host 'Restarted the services that were running before the backup.'
+        } catch {
+            [Console]::Error.WriteLine("Service recovery failed: $($_.Exception.Message)")
+            Write-Host 'Check Docker Desktop and retry starting the installed version with Start_ThinkFirst_Lab.cmd.'
+        }
     }
     exit 1
 } finally {
