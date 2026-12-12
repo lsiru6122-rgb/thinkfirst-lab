@@ -22,4 +22,18 @@ SQLite 只有新增資料表。原 `actors`、`sessions`、`attempts` 表、學�
 
 ## 測試範圍與證據
 
-Windows PowerShell 更新器與前一階段相同。第三階段須在 Windows Docker Desktop 驗收四服務、舊資料以及重新啟動整機後的效果。外部模型未實際呼叫，使用受控回應驗證格式、逾時與備援。Guard 案例只代表測試語料，正式教學使用仍需人工審閱提示內容。
+### Windows Docker Desktop 實機結果
+
+團隊於 2026-12-12 回報 Stage 3 實機驗收完成。3003 隔離試跑站與 3000 原站分別運行，原站使用既有匿名身分及 SQLite 資料卷。驗收部署的應用程式版本為 `57ccd69b`。
+
+| 項目 | 團隊回報 |
+| --- | --- |
+| 3003 隔離試跑站 | 四項 Docker 服務健康。二分搜尋公開測資從 1／3 修正到 3／3，完整提交 8／8。完成 L1 至 L3、預測驗證、AST 有效修改及歷程寫入，該次指數為 47 分。 |
+| 3000 原站 | L1、L2、L3、輸出預測與 AST 有效修改辨識通過。修正後公開測資 3／3，完整提交 8／8，該次指數為 70 分。 |
+| 原站資料持久化 | 12 月 10 日舊紀錄及 12 月 12 日新增紀錄均可讀取。完整退出並重開 Docker Desktop 後，學習歷程仍可讀取。 |
+
+上述為團隊實機回報，分數各自屬於該次練習。合併版本的 GitHub Actions 另通過 Pytest 105 項、Vitest 2 項與 Playwright 10 項。外部模型以受控回應驗證格式、逾時與備援，實際供應商驗收屬 Stage 4。 [合併審查](https://github.com/lsiru6122-rgb/thinkfirst-lab/pull/1) · [合併後 CI](https://github.com/lsiru6122-rgb/thinkfirst-lab/actions/runs/48535907166)
+
+### 階段備份
+
+`stage3-handoff` 保存實機驗收版本的程式碼及本報告。`ThinkFirst_Lab_Stage3.zip` 包含版本庫內的源碼、測試、文件和可還原的 Git bundle。封裝僅使用已提交的檔案，原站 `.env`、SQLite 資料及瀏覽器憑證由原安裝保管。可用同一 Release 的 SHA-256 檔核對 ZIP。日常更新沿用 `Update_ThinkFirst_Lab.cmd`。 [私人 Release](https://github.com/lsiru6122-rgb/thinkfirst-lab/releases/tag/stage3-handoff)
