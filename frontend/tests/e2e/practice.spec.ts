@@ -230,10 +230,16 @@ test('教師以真實學習事件更新班級報表並下載同一篩選範圍�
   await page.getByRole('button', { name: '登入', exact: true }).click()
   await page.getByText('管理班級', { exact: true }).click()
   await page.getByLabel('新班級名稱').fill(className)
+  const classCreated = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/teacher/classes' && response.request().method() === 'POST'
+  ))
   await page.getByRole('button', { name: '建立班級' }).click()
+  const created = await classCreated
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
   const invite = page.getByLabel('班級加入碼')
   await expect(invite).toBeVisible()
-  await expect(page.getByLabel('班級', { exact: true }).locator('option:checked')).toHaveText(className)
+  await expect(page.getByRole('combobox', { name: '班級', exact: true })).toHaveValue(id)
   await expect(page.getByRole('heading', { name: '暫無班級資料' })).toBeVisible()
   const code = (await invite.innerText()).trim()
   const student = await browser.newContext({ baseURL })
@@ -274,9 +280,9 @@ test('教師以真實學習事件更新班級報表並下載同一篩選範圍�
   }
 
   await page.reload()
-  await page.getByLabel('班級', { exact: true }).selectOption({ label: className })
+  await page.getByRole('combobox', { name: '班級', exact: true }).selectOption(id)
   await expect(page.getByText('目前班級人數 3')).toBeVisible()
-  await page.getByLabel('題目', { exact: true }).selectOption('binary-search')
+  await page.getByRole('combobox', { name: '題目', exact: true }).selectOption('binary-search')
   await page.getByRole('button', { name: '套用篩選' }).click()
   await expect(page.getByText('1／3 次練習')).toBeVisible()
   await expect(page.getByText(/Python 語法錯誤.*2／3/)).toBeVisible()
