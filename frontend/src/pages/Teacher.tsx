@@ -220,7 +220,7 @@ function ReportResults({ report }: { report: Report }) {
         <h3>首次已確認錯誤</h3>
         {outcomes.errors.length === 0 && <p className="muted">沒有已確認的錯誤。</p>}
         {outcomes.errors.map((item) => <details className="class-error" key={item.id}>
-          <summary>{item.label}　{item.sessions}／{outcomes.error_denominator} · {visibleRate(item.rate)}</summary>
+          <summary>{item.label} · {item.sessions}／{outcomes.error_denominator} · {visibleRate(item.rate)}</summary>
           {item.problems.length > 0 ? <ul>{item.problems.map((problem) => <li key={problem.id}>{problem.title} · {problem.sessions} 次</li>)}</ul>
             : <p className="muted">此類的題目明細樣本不足。</p>}
         </details>)}
