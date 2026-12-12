@@ -1,0 +1,78 @@
+name: Publish Stage 3 private backup
+on:
+  push:
+    branches: [release/stage3-backup]
+permissions:
+  contents: write
+jobs:
+  backup:
+    if: github.repository == 'lsiru6122-rgb/thinkfirst-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stage3-handoff
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and check tagged backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=stage3-handoff
+          archive=ThinkFirst_Lab_Stage3.zip
+          work="$RUNNER_TEMP/stage3"
+          mkdir -p "$work/tree" "$work/assets" "$work/verify"
+          test "$(git rev-parse HEAD)" = '7ce354b0ce3ea16c6dc33693eaa5cf785a8f7d7b'
+          test "$(git diff --name-only 57ccd69b..HEAD)" = docs/stage3.md
+          git archive --prefix=thinkfirst-lab/ --format=tar "$tag" | tar -xf - -C "$work/tree"
+          git bundle create "$work/tree/ThinkFirst_Lab_Stage3_History.bundle" "refs/tags/$tag"
+          git bundle verify "$work/tree/ThinkFirst_Lab_Stage3_History.bundle"
+          git -c advice.detachedHead=false clone --quiet --branch "$tag" "$work/tree/ThinkFirst_Lab_Stage3_History.bundle" "$work/verify"
+          test "$(git -C "$work/verify" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+          python - "$work" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          work = Path(sys.argv[1])
+          tree = work / "tree"
+          with ZipFile(work / "assets" / "ThinkFirst_Lab_Stage3.zip", "w", ZIP_DEFLATED, compresslevel=9) as archive:
+              for item in sorted(tree.rglob("*")):
+                  if item.is_file():
+                      name = item.relative_to(tree)
+                      if {".env", ".data", ".git", "node_modules", ".venv"}.intersection(name.parts):
+                          raise SystemExit(f"Unexpected runtime path: {name}")
+                      if item.suffix in {".sqlite3", ".db"}:
+                          raise SystemExit(f"Unexpected runtime database: {name}")
+                      archive.write(item, name.as_posix())
+          with ZipFile(work / "assets" / "ThinkFirst_Lab_Stage3.zip") as archive:
+              assert archive.testzip() is None
+              assert "thinkfirst-lab/docs/stage3.md" in archive.namelist()
+          PY
+          cd "$work/assets"
+          sha256sum "$archive" > "$archive.sha256"
+          sha256sum --check "$archive.sha256"
+      - name: Upload ZIP and SHA-256 to private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          tag=stage3-handoff
+          archive=ThinkFirst_Lab_Stage3.zip
+          cd "$RUNNER_TEMP/stage3/assets"
+          notes='Windows 3000 實機驗收已通過。詳見同一標籤內的 docs/stage3.md。ZIP 含版本管理的源碼、測試、文件與 Git bundle。SHA-256 供下載核對。'
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft >/dev/null 2>&1; then
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$archive" "$archive.sha256"
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title 'ThinkFirst Lab Stage 3' --notes "$notes" "$archive" "$archive.sha256"
+          fi
+          mkdir "$RUNNER_TEMP/stage3/download"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$archive*" --dir "$RUNNER_TEMP/stage3/download"
+          cd "$RUNNER_TEMP/stage3/download"
+          sha256sum --check "$archive.sha256"
+          cmp "$archive" "../assets/$archive"
+          cmp "$archive.sha256" "../assets/$archive.sha256"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '{url,assets:[.assets[] | {name,size,digest}]}'
