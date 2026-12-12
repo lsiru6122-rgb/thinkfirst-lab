@@ -1,14 +1,8 @@
-import { ArrowRight, ChartNoAxesColumnIncreasing, Lightbulb, ScanSearch } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { statusText, useHistory, useProblems } from '../api'
 import { EmptyState, Loading } from '../components/States'
 import { ScoreDetails } from '../components/TutorPanel'
-
-const diagnostics = [
-  { title: '班級進度', text: '班級人數、完成率、未使用提示修復率', icon: ChartNoAxesColumnIncreasing },
-  { title: '提示依賴', text: '各階提示的使用情況', icon: Lightbulb },
-  { title: '錯誤類型', text: '確認後的錯誤分類與匿名班級彙整', icon: ScanSearch },
-]
 
 export function HistoryPage() {
   const history = useHistory()
@@ -66,28 +60,6 @@ export function HistoryPage() {
           </tr>)}</tbody>
         </table>
       </section>}
-    </div>
-  )
-}
-
-export function TeacherPage() {
-  return (
-    <div className="shell-width subpage">
-      <div className="page-heading">
-        <h1>教師診斷</h1>
-        <p>查看班級常見的卡關點，作為課堂回顧依據。</p>
-      </div>
-      <EmptyState title="暫無班級資料">
-        <p>教師登入、題目篩選與匿名統計將於後續階段開放。</p>
-      </EmptyState>
-      <ul className="diagnostic-grid" aria-label="規劃的教師診斷項目">
-        {diagnostics.map(({ title, text, icon: Icon }) => (
-          <li key={title}>
-            <span className="workflow-icon"><Icon size={21} aria-hidden="true" /></span>
-            <div><h2>{title}</h2><p>{text}</p></div>
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

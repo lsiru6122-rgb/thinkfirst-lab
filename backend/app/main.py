@@ -8,7 +8,7 @@ from starlette.responses import JSONResponse
 
 from app.config import Settings
 from app.errors import AppError, error_response
-from app.routes import health, practice, problems
+from app.routes import classrooms, health, practice, problems
 from app.services.access import RateLimit
 from app.services.body_limit import BodyLimit
 from app.services.practice import RecentResults
@@ -40,14 +40,14 @@ def create_app(settings: Settings) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app):
-        store.initialize()
+        store.initialize(settings.class_id)
         try:
             yield
         finally:
             if tutor.gate.connection is not None:
                 tutor.gate.connection.close()
 
-    web = FastAPI(title="ThinkFirst Lab API", version="0.3.0", lifespan=lifespan)
+    web = FastAPI(title="ThinkFirst Lab API", version="0.4.0", lifespan=lifespan)
     web.state.settings = settings
     web.state.store = store
     web.state.runner = RunnerClient(settings)
@@ -57,6 +57,7 @@ def create_app(settings: Settings) -> FastAPI:
     web.include_router(health.router)
     web.include_router(problems.router)
     web.include_router(practice.router)
+    web.include_router(classrooms.router)
     web.add_exception_handler(HTTPException, handle_http_error)
     web.add_exception_handler(RequestValidationError, handle_validation_error)
     web.add_middleware(BodyLimit)

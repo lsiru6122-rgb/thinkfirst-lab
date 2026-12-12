@@ -39,3 +39,21 @@ CREATE TABLE IF NOT EXISTS tutor_actions (
 CREATE TABLE IF NOT EXISTS scores (
     session_id TEXT PRIMARY KEY REFERENCES sessions(id), factors TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS classrooms (
+    id TEXT PRIMARY KEY, scope TEXT NOT NULL, name TEXT NOT NULL, invite_hash TEXT UNIQUE,
+    UNIQUE(scope, name)
+);
+CREATE TABLE IF NOT EXISTS class_choices (
+    actor_id TEXT PRIMARY KEY REFERENCES actors(id), class_id TEXT NOT NULL REFERENCES classrooms(id)
+);
+CREATE TABLE IF NOT EXISTS session_classes (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id), class_id TEXT NOT NULL REFERENCES classrooms(id)
+);
+CREATE TABLE IF NOT EXISTS classroom_actions (
+    actor_id TEXT NOT NULL REFERENCES actors(id), request_id TEXT NOT NULL,
+    signature TEXT NOT NULL, result TEXT NOT NULL,
+    PRIMARY KEY(actor_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS session_classes_by_class ON session_classes(class_id, session_id);
+CREATE INDEX IF NOT EXISTS actors_by_class ON actors(class_id, role);

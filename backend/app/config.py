@@ -21,6 +21,7 @@ class Settings:
     tutor_ai_url: str = ""
     tutor_ai_model: str = ""
     tutor_ai_key: str = ""
+    tutor_ai_token_field: str = "max_tokens"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -44,14 +45,18 @@ class Settings:
         if not 1 <= rate <= 120:
             raise ValueError("THINKFIRST_REQUESTS_PER_MINUTE must be between 1 and 120")
         ai_url = ""
+        token_field = env.get("THINKFIRST_TUTOR_AI_TOKEN_FIELD") or "max_tokens"
         if env.get("THINKFIRST_TUTOR_AI_ENABLED") == "1":
             ai_url = env.get("THINKFIRST_TUTOR_AI_URL") or ""
             parsed = urlsplit(ai_url)
             if (
-                parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment
+                parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                or parsed.password is not None or parsed.query or parsed.fragment
                 or not env.get("THINKFIRST_TUTOR_AI_KEY") or not env.get("THINKFIRST_TUTOR_AI_MODEL")
             ):
                 raise ValueError("The enabled tutor provider requires an HTTPS endpoint, model and server-side key")
+            if token_field not in {"max_tokens", "max_completion_tokens"}:
+                raise ValueError("THINKFIRST_TUTOR_AI_TOKEN_FIELD is invalid")
         return cls(
             database=Path(env.get("THINKFIRST_DATABASE") or PROJECT / ".data" / "thinkfirst.sqlite3"),
             runner_url=(env.get("THINKFIRST_RUNNER_URL") or "").rstrip("/"),
@@ -64,4 +69,5 @@ class Settings:
             tutor_ai_url=ai_url,
             tutor_ai_model=env.get("THINKFIRST_TUTOR_AI_MODEL") or "",
             tutor_ai_key=env.get("THINKFIRST_TUTOR_AI_KEY") or "",
+            tutor_ai_token_field=token_field,
         )

@@ -53,7 +53,11 @@ jobs:
           export THINKFIRST_RUNNER_URL=http://127.0.0.1:8020
           export THINKFIRST_E2E_REAL=1
           export THINKFIRST_E2E_TUTOR=1
+          export THINKFIRST_E2E_TEACHER=1
+          export THINKFIRST_TEACHER_KEY="$(openssl rand -hex 32)"
           export THINKFIRST_REDIS_URL=redis://127.0.0.1:6383/0
+          export THINKFIRST_EVIDENCE_DIR="$RUNNER_TEMP/thinkfirst-evidence"
+          mkdir -p "$THINKFIRST_EVIDENCE_DIR"
           uv run --project backend --locked python -m runner.broker &
           runner_pid=$!
           trap 'kill "$runner_pid" 2>/dev/null || true' EXIT
@@ -65,3 +69,9 @@ jobs:
           done
           curl --fail --silent --show-error --max-time 2 -o /dev/null -H "Authorization: Bearer $THINKFIRST_RUNNER_TOKEN" "$THINKFIRST_RUNNER_URL/health"
           npm --prefix frontend run test:e2e
+      - name: Save Stage 4 teacher acceptance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage4-teacher-acceptance
+          path: ${{ runner.temp }}/thinkfirst-evidence/stage4-teacher.png
+          if-no-files-found: error

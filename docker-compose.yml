@@ -69,6 +69,7 @@ services:
       THINKFIRST_TUTOR_AI_URL: ${THINKFIRST_TUTOR_AI_URL:-}
       THINKFIRST_TUTOR_AI_MODEL: ${THINKFIRST_TUTOR_AI_MODEL:-}
       THINKFIRST_TUTOR_AI_KEY: ${THINKFIRST_TUTOR_AI_KEY:-}
+      THINKFIRST_TUTOR_AI_TOKEN_FIELD: ${THINKFIRST_TUTOR_AI_TOKEN_FIELD:-max_tokens}
     volumes:
       - learning:/var/lib/thinkfirst
     networks: [web, execution, tutor]

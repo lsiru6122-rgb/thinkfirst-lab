@@ -369,3 +369,34 @@
 .history-table th, .history-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .history-table th { color: var(--muted); background: #f7f9fc; }
 .history-table tbody tr:last-child td { border-bottom: 0; }
+
+.teacher-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.class-panel { padding: 15px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.class-panel h2 { font-size: 1.1rem; }
+.teacher-login { max-width: 470px; }
+.class-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; margin-block: 9px; }
+.class-form label { display: grid; gap: 4px; max-width: 100%; font-size: .83rem; font-weight: 670; }
+.class-form input, .class-form select {
+  min-width: 0; max-width: 100%; min-height: 36px; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--page); font: inherit; font-weight: 500;
+}
+.class-form .button { min-height: 36px; font-size: .82rem; }
+.class-panel summary { cursor: pointer; font-weight: 700; }
+.class-panel .muted, .class-panel p { font-size: .83rem; }
+.class-manage { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.class-manage p { margin-top: 7px; }
+.class-members { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 8px; color: var(--muted); }
+.class-invite { display: inline-block; padding: 2px 7px; border-radius: 5px; background: var(--teal-wash); font-family: var(--mono); user-select: all; overflow-wrap: anywhere; }
+.class-results { margin-top: 13px; }
+.class-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
+.class-metrics div { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: #f5f8fb; }
+.class-metrics dt { color: var(--muted); font-size: .77rem; font-weight: 660; }
+.class-metrics dd { margin: 4px 0 0; font-weight: 780; font-variant-numeric: tabular-nums; }
+.class-metrics small { display: block; color: var(--muted); font-weight: 580; }
+.class-breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-top: 14px; }
+.class-breakdowns h3 { font-size: .9rem; margin-bottom: 7px; }
+.class-bars { display: grid; gap: 4px; list-style: none; }
+.class-bars li { display: grid; align-items: center; grid-template-columns: minmax(42px, 1fr) minmax(80px, 3fr) max-content; gap: 8px; font-size: .8rem; }
+.class-bars meter { width: 100%; accent-color: var(--teal); }
+.class-error { border-bottom: 1px solid var(--line); padding-block: 5px; font-size: .82rem; }
+.class-error ul { padding-left: 18px; margin-top: 4px; }

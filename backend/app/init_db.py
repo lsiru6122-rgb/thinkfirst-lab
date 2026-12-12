@@ -1,13 +1,13 @@
-"""Initialize the configured local SQLite database without adding records."""
+"""Initialize the configured local SQLite schema and default classroom."""
 
 from app.config import Settings
 from app.services.store import Store
 
 
 def main() -> None:
-    database = Settings.load().database
-    Store(database).initialize()
-    print(f"SQLite schema ready: {database}")
+    settings = Settings.load()
+    Store(settings.database).initialize(settings.class_id)
+    print(f"SQLite schema ready: {settings.database}")
 
 
 if __name__ == "__main__":

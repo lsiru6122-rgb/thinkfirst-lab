@@ -78,11 +78,21 @@ def prediction(problem, stage, evidence):
     return case.args, "public_spec", SPEC_PROMPT, case.expected
 
 
+def provider_context(problem, stage, risks, args, material, prompt):
+    return {
+        "statement": problem.statement, "stage": f"L{stage}", "candidate_risks": risks,
+        "public_input": args, "question_choices": material["questions"], "explanation_steps": material["steps"],
+        "prediction_prompt": prompt,
+    }
+
+
 class Tutor:
     def __init__(self, store: Store, settings: Settings):
         self.store = store
         self.gate = RedisGate(settings.redis_url)
-        self.provider = TutorProvider(settings.tutor_ai_url, settings.tutor_ai_model, settings.tutor_ai_key) if settings.tutor_ai_url else None
+        self.provider = TutorProvider(
+            settings.tutor_ai_url, settings.tutor_ai_model, settings.tutor_ai_key, settings.tutor_ai_token_field,
+        ) if settings.tutor_ai_url else None
 
     def status(self, actor, session_id):
         with self.store.connection() as connection:
@@ -97,11 +107,7 @@ class Tutor:
         source, reason = "rules", "provider_disabled"
         if self.provider:
             try:
-                response = self.provider.generate({
-                    "statement": problem.statement, "stage": f"L{stage}", "candidate_risks": evidence["risks"],
-                    "public_input": args, "question_choices": questions, "explanation_steps": steps,
-                    "prediction_prompt": prompt,
-                })
+                response = self.provider.generate(provider_context(problem, stage, evidence["risks"], args, material, prompt))
                 approved, reason = guard(problem.id, response, questions, steps, prompt, prior)
                 if approved:
                     wording, source = approved, "ai"

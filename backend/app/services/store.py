@@ -11,6 +11,7 @@ from secrets import token_urlsafe
 from uuid import uuid4
 
 from app.errors import AppError
+from app.services.classrooms import current_class, ensure_default_class
 from app.services.learning import (
     attempt_metrics,
     learning_events,
@@ -55,12 +56,15 @@ class Store:
             finally:
                 connection.close()
 
-    def initialize(self):
+    def initialize(self, class_id: str | None = None):
         self.path.parent.mkdir(exist_ok=True, parents=True)
         with self.connection() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
             schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
             connection.executescript(schema)
+            if class_id is not None:
+                ensure_default_class(connection, class_id)
+                connection.commit()
 
     def issue_token(self, role: str, class_id: str) -> str:
         token = token_urlsafe(32)
@@ -112,6 +116,8 @@ class Store:
                 "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
                 (session_id, actor.id, request_id, problem_id, version, starter_ast, utc_now()),
             )
+            ensure_default_class(connection, actor.class_id)
+            connection.execute("INSERT INTO session_classes VALUES (?, ?)", (session_id, current_class(connection, actor)["id"]))
             return session_id
 
     def claim(self, actor, session_id, request_id, mode, signature, code_hash) -> str | None:

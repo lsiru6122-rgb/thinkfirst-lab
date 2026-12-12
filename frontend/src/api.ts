@@ -137,7 +137,7 @@ export function apiError(error: unknown) {
   return error instanceof ApiError ? error : new ApiError('無法連線至 API，請確認後端服務再重試。', 0, 'CONNECTION_FAILED')
 }
 
-async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function requestApi(path: string, options: RequestInit = {}) {
   const response = await fetch(baseUrl + path, { cache: 'no-store', ...options })
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
@@ -146,7 +146,11 @@ async function requestJson<T>(path: string, options: RequestInit = {}): Promise<
     }
     throw new ApiError('API 暫時無法使用，請確認後端服務再重試。', response.status, 'CONNECTION_FAILED')
   }
-  return await response.json() as T
+  return response
+}
+
+export async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return await (await requestApi(path, options)).json() as T
 }
 
 function storedToken() {
@@ -199,6 +203,20 @@ export function createPractice(problemId: string, signal: AbortSignal) {
     body: JSON.stringify({ problem_id: problemId, request_id: crypto.randomUUID() }),
     signal,
   })
+}
+
+export type ClassroomIdentity = { id: string; name: string }
+
+export function loadClassroom(signal: AbortSignal) {
+  const token = storedToken()
+  return token ? studentRequest<ClassroomIdentity>('/api/classes/current', { signal }, token) : Promise.resolve(null)
+}
+
+export function joinClassroom(inviteCode: string | null) {
+  return studentRequest<ClassroomIdentity>('/api/classes/join', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invite_code: inviteCode, request_id: crypto.randomUUID() }),
+  }, storedToken() ?? undefined)
 }
 
 export function evaluatePractice(sessionId: string, mode: 'run' | 'submit', code: string, traced: string, signal: AbortSignal) {
