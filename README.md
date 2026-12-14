@@ -111,6 +111,7 @@ npm --prefix frontend run build
 - 提示、鎖階、計分與 Windows 驗收見 [Stage 3 開發及驗收](docs/stage3.md)。
 - 教師端的班級、匿名統計、CSV、供應商驗證及 Windows 試跑見 [Stage 4 教師端及驗收](docs/stage4.md)。
 - Windows 3000 原地升級與回退見 [Stage 4 交付手冊](docs/stage4-release.md)。
+- 匿名歷程分頁、乾淨安裝驗證與競賽證據見 [Stage 5 開發報告](docs/stage5.md)。
 - Vercel 與 Compose 部署、費用及維護見 [部署規劃](docs/deployment.md)。
 - 任務與人工審查見 [階段待辦](docs/phase-2-review.md) 與 [AI 協作紀錄](docs/ai-log.md)。
 

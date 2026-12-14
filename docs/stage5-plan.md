@@ -1,6 +1,6 @@
 # Stage 5 開發計畫與前四階段核查
 
-核查日期為 2026-12-14。已核對工作區的原始簡報附件，以及與附件一致的 Git 版 PRD。本文件以 Stage 4 候選提交 `a0bd166` 為基準，沿用 Windows 3000 的 Stage 3 實機證據及 Windows 3004 的 Stage 4 實機證據。Stage 5 的實作等 Stage 4 合入 `main` 後再從合併版本分支。 [原始 PRD](PRD.md) · [原始簡報保管說明](reference/README.md)
+核查日期為 2026-12-14。已核對工作區的原始簡報附件，以及與附件一致的 Git 版 PRD。本文件以 Stage 4 候選提交 `a0bd166` 為基準，沿用 Windows 3000 的 Stage 3 實機證據及 Windows 3004 的 Stage 4 實機證據。Stage 5 已從候選版開出獨立開發分支，待 Stage 4 正式合併後再整合。 [原始 PRD](PRD.md) · [原始簡報保管說明](reference/README.md) · [Stage 5 開發與證據](stage5.md)
 
 ## 前四階段
 

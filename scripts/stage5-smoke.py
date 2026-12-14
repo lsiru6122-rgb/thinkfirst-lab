@@ -45,12 +45,15 @@ def smoke(url, source):
         session = call(url, "/api/sessions", student, problem_id=problem_id, request_id=str(uuid4()))["session_id"]
         route = f"/api/sessions/{session}"
         run = call(url, route + "/run", student, code=detail["starter_code"], request_id=str(uuid4()))
-        assert run["passed"] < run["total"] == 3
+        public_cases = len(detail["public_cases"])
+        assert public_cases >= 3 and run["passed"] < run["total"] == public_cases, (problem_id, run["passed"], run["total"])
         hint = call(url, route + "/hint", student, run_id=run["run_id"], request_id=str(uuid4()))
         assert hint["stage"] == "L1" and hint["source"] == "rules" and "answer" not in hint["hint"]
         solution = (source / "problems/private/solutions" / f"{problem_id}.py").read_text(encoding="utf-8")
         submitted = call(url, route + "/submit", student, code=solution, request_id=str(uuid4()))
-        assert submitted["passed"] == submitted["total"] == 8 and submitted["completed"]
+        assert submitted["passed"] == submitted["total"] >= public_cases + 5 and submitted["completed"], (
+            problem_id, submitted["passed"], submitted["total"],
+        )
         students.append({"token": student, "session": session})
         results.append({
             "problem": problem_id,
