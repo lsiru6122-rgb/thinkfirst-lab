@@ -1,0 +1,108 @@
+name: Publish Stage 5 private backup
+
+on:
+  push:
+    branches: [release/stage5-backup]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: github.repository == 'lsiru6122-rgb/thinkfirst-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stage5-handoff
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release target and repository visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/pulls/4" \
+            --jq 'select(.merged and .base.ref == "main") | .merge_commit_sha')
+          test "$merged" = ddfb7fb549c522f6ed1937351ff85cbcfe150cc2
+          test "$(git rev-parse HEAD)" = "$merged"
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Build and verify source backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=stage5-handoff
+          archive=ThinkFirst_Lab_Stage5.zip
+          work="$RUNNER_TEMP/stage5"
+          mkdir -p "$work/tree" "$work/assets"
+          git archive --prefix=thinkfirst-lab/ --format=tar "$tag" | tar -xf - -C "$work/tree"
+          bundle="$work/tree/ThinkFirst_Lab_Stage5_History.bundle"
+          git bundle create "$bundle" "refs/tags/$tag"
+          git bundle verify "$bundle"
+          git -c advice.detachedHead=false clone --quiet --branch "$tag" "$bundle" "$work/restored"
+          test "$(git -C "$work/restored" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+
+          python - "$work" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          work = Path(sys.argv[1])
+          tree = work / "tree"
+          target = work / "assets" / "ThinkFirst_Lab_Stage5.zip"
+          with ZipFile(target, "w", ZIP_DEFLATED, compresslevel=9) as archive:
+              for file in sorted(tree.rglob("*")):
+                  if not file.is_file():
+                      continue
+                  name = file.relative_to(tree)
+                  env_file = any(part.startswith(".env.") and part != ".env.example" for part in name.parts)
+                  if env_file or {".git", ".env", ".data", "node_modules", ".venv"}.intersection(name.parts):
+                      raise SystemExit(f"Unexpected runtime path: {name}")
+                  if file.name.endswith((".sqlite", ".sqlite3", ".db", "-wal", "-shm")):
+                      raise SystemExit(f"Unexpected database path: {name}")
+                  archive.write(file, name.as_posix())
+          with ZipFile(target) as archive:
+              assert archive.testzip() is None
+              assert "thinkfirst-lab/docs/stage5.md" in archive.namelist()
+              assert "thinkfirst-lab/docs/evidence/stage5/test-results.md" in archive.namelist()
+              assert "ThinkFirst_Lab_Stage5_History.bundle" in archive.namelist()
+          PY
+          cd "$work/assets"
+          sha256sum "$archive" > "$archive.sha256"
+          sha256sum --check "$archive.sha256"
+      - name: Verify downloaded assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=stage5-handoff
+          archive=ThinkFirst_Lab_Stage5.zip
+          work="$RUNNER_TEMP/stage5"
+          cd "$work/assets"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft > "$work/release.json" 2>/dev/null; then
+            test "$(jq -r .isDraft "$work/release.json")" = true
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title 'ThinkFirst Lab Stage 5' \
+              --notes '合併後的回歸及隔離 Compose 安裝均通過。此版包含匿名歷程分頁、教師報表狀態及資料庫回退驗證，沿用規則備援。ZIP 包含完整 Git 歷史備份。Windows 3000 使用既有 Git 更新器。' \
+              "$archive" "$archive.sha256"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.tag_name == "stage5-handoff")' > "$work/assets.json"
+          mkdir "$work/download"
+          for name in "$archive" "$archive.sha256"; do
+            asset=$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .id' "$work/assets.json")
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$work/download/$name"
+          done
+          cd "$work/download"
+          sha256sum --check "$archive.sha256"
+          cmp "$archive" "../assets/$archive"
+          cmp "$archive.sha256" "../assets/$archive.sha256"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '{url,assets:[.assets[] | {name,size,digest}]}'
