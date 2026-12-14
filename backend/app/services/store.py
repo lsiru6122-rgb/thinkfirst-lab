@@ -12,9 +12,9 @@ from uuid import uuid4
 
 from app.errors import AppError
 from app.services.classrooms import current_class, ensure_default_class
+from app.services.history import HISTORY_LIMIT, learning_page, runs_page
 from app.services.learning import (
     attempt_metrics,
-    learning_events,
     lock_score,
     read_score,
 )
@@ -185,39 +185,26 @@ class Store:
             connection.execute("UPDATE attempts SET summary=? WHERE claim_id=?", (json.dumps(summary), claim_id))
         return summary, factors
 
-    def learning_history(self, actor: Actor, session_id: str | None = None):
+    def history(
+        self, actor: Actor, session_id: str | None = None, *,
+        limit: int = HISTORY_LIMIT, before_run: str | None = None, before_learning: str | None = None,
+    ):
         with self.connection() as connection:
+            connection.execute("BEGIN")
             if session_id:
                 self.owner_session(connection, session_id, actor)
-            return {
-                "learning_events": learning_events(connection, actor.id, session_id),
+            events, next_run = runs_page(connection, actor.id, session_id, limit, before_run)
+            learning, next_learning = learning_page(connection, actor.id, session_id, limit, before_learning)
+            history = {
+                "events": events,
+                "learning_events": learning,
                 "score_factors": read_score(connection, session_id) if session_id else None,
+                "next_run_cursor": next_run,
+                "next_learning_cursor": next_learning,
             }
-
-    def history(self, actor: Actor, session_id: str | None = None) -> list[dict]:
-        with self.connection() as connection:
-            if session_id:
-                self.owner_session(connection, session_id, actor)
-            rows = connection.execute(
-                "SELECT sessions.id AS session_id, sessions.problem_id, sessions.completed_at,"
-                " attempts.claim_id AS run_id, attempts.mode, attempts.finished_at, attempts.summary, scores.factors"
-                " FROM attempts JOIN sessions ON sessions.id=attempts.session_id"
-                " LEFT JOIN scores ON scores.session_id=sessions.id AND attempts.finished_at=sessions.completed_at"
-                " WHERE sessions.owner=? AND attempts.finished_at IS NOT NULL"
-                " AND (? IS NULL OR sessions.id=?) ORDER BY attempts.finished_at DESC LIMIT 100",
-                (actor.id, session_id, session_id),
-            ).fetchall()
-        return [
-            {
-                **{key: row[key] for key in row.keys() if key not in {"summary", "factors"}}, **json.loads(row["summary"]),
-                "score_factors": json.loads(row["factors"]) if row["factors"] else None,
-            }
-            for row in rows
-        ]
-
-    def completed_problems(self, actor: Actor) -> list[str]:
-        with self.connection() as connection:
-            rows = connection.execute(
-                "SELECT DISTINCT problem_id FROM sessions WHERE owner=? AND completed_at IS NOT NULL", (actor.id,)
-            ).fetchall()
-        return [row["problem_id"] for row in rows]
+            if session_id is None:
+                rows = connection.execute(
+                    "SELECT DISTINCT problem_id FROM sessions WHERE owner=? AND completed_at IS NOT NULL", (actor.id,),
+                )
+                history["completed_problems"] = [row["problem_id"] for row in rows]
+            return history

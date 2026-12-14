@@ -289,7 +289,7 @@ test('教師以真實學習事件更新班級報表並下載同一篩選範圍�
   const predictionRate = page.locator('.class-metrics > div').filter({
     has: page.getByText('預測首答正確率', { exact: true }),
   })
-  await expect(predictionRate).toContainText('無資料')
+  await expect(predictionRate).toContainText('樣本不足')
   await expect(predictionRate).toContainText('—／1 題')
   await capture(page, 'stage4-teacher.png')
   const received = page.waitForEvent('download')
