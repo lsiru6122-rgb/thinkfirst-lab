@@ -12,6 +12,8 @@
 
 ## 重現與驗證來源
 
+最新的完整測試、安裝回驗與延遲實測見 [Stage 5 實際測試紀錄](evidence/stage5/test-results.md)。
+
 | 驗證 | 資料與來源 |
 | --- | --- |
 | 分頁與權限 | 隔離資料庫以 108 筆嘗試、108 筆提示及另一匿名身分驗證翻頁、同時間事件、其他身分游標及重啟後讀取。前端自動化另驗證分頁可分開操作、讀取失敗及重試。 [API 測試](../tests/test_history.py) · [前端測試](../frontend/src/pages/Records.test.tsx) |
