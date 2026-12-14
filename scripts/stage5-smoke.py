@@ -54,7 +54,11 @@ def smoke(url, source):
         assert submitted["passed"] == submitted["total"] >= public_cases + 5 and submitted["completed"], (
             problem_id, submitted["passed"], submitted["total"],
         )
-        students.append({"token": student, "session": session})
+        history = call(url, route + "/history", student)
+        assert [event["mode"] for event in history["events"]] == ["submit", "run"]
+        assert history["events"][0]["run_id"] == submitted["run_id"] and history["score_factors"] is not None
+        assert history["learning_events"][0]["kind"] == "hint"
+        students.append({"token": student, "session": session, "history": history})
         results.append({
             "problem": problem_id,
             "public_passed": run["passed"],
@@ -98,11 +102,9 @@ def main():
     args = parser.parse_args()
     if args.after_restart:
         students = json.loads(args.state.read_text())
-        for student in students:
+        for index, student in enumerate(students):
             history = call(args.url, f"/api/sessions/{student['session']}/history", student["token"])
-            assert [event["mode"] for event in history["events"]] == ["submit", "run"]
-            assert history["events"][0]["passed"] == 8 and history["score_factors"] is not None
-            assert history["learning_events"][0]["kind"] == "hint"
+            assert history == student["history"], f"History changed after restart for test account {index + 1}"
         report = json.loads(args.report.read_text())
         report["histories_retained_after_restart"] = len(students)
     else:
