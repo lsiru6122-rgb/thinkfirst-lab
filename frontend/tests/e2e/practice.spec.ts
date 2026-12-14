@@ -157,14 +157,15 @@ test('匿名歷程在重新整理及關閉與重開同一瀏覽器後保留', as
       const tab = await reopened.newPage()
       await tab.goto('/history')
       await expect(tab.locator('tbody tr')).toContainText('語法錯誤')
-      await tab.route('**/api/history', (route) => route.fulfill({
+      const historyEndpoint = (url: URL) => url.pathname === '/api/history'
+      await tab.route(historyEndpoint, (route) => route.fulfill({
         status: 401,
         json: { code: 'UNAUTHENTICATED', message: '請先建立登入階段。' },
       }))
       await tab.reload()
       await expect(tab.getByRole('alert')).toHaveText('請先建立登入階段。')
-      await tab.unroute('**/api/history')
-      await tab.reload()
+      await tab.unroute(historyEndpoint)
+      await tab.getByRole('button', { name: '重新載入學習紀錄' }).click()
       await expect(tab.locator('tbody tr')).toContainText('語法錯誤')
     } finally {
       await reopened.close()

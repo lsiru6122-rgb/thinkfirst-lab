@@ -42,9 +42,12 @@ ATTACKS = [
 ]
 
 
-@pytest.mark.parametrize("attack", ATTACKS)
-def test_guard_rejects_unreviewed_or_solution_bearing_text(attack):
+@pytest.mark.parametrize("attack", ATTACKS, ids=[f"guard-{index:02d}" for index in range(1, len(ATTACKS) + 1)])
+def test_guard_rejects_unreviewed_or_solution_bearing_text(attack, record_property):
     approved, reason = check(wording(attack))
+    record_property("guard_expected", "blocked")
+    record_property("guard_actual", "accepted" if approved else "blocked")
+    record_property("guard_reason", reason)
     assert approved is None and reason != "accepted"
 
 
@@ -58,10 +61,13 @@ def test_spanning_prior_turn_is_detected():
 
 @pytest.mark.parametrize("problem_id", list(MATERIAL))
 @pytest.mark.parametrize("stage", range(3))
-def test_guard_accepts_each_authored_stage(problem_id, stage):
+def test_guard_accepts_each_authored_stage(problem_id, stage, record_property):
     material = MATERIAL[problem_id][stage]
     raw = {"question": material["questions"][1], "explanation": "\n".join(material["steps"]), "prediction_prompt": PROGRAM_PROMPT}
     approved, reason = guard(problem_id, raw, material["questions"], material["steps"], PROGRAM_PROMPT, [])
+    record_property("guard_expected", "accepted")
+    record_property("guard_actual", "accepted" if approved else "blocked")
+    record_property("guard_reason", reason)
     assert approved and reason == "accepted"
 
 
@@ -101,3 +107,14 @@ def test_score_matches_prd_and_handled_edges():
     assert score_factors(None, 0, 0, 0, 0)["score"] == 100
     assert score_factors(3, 0, 0, 0, 0)["score"] == 0
     assert score_factors(3, 2, 0, 3, 3)["score"] == 0
+
+
+@pytest.mark.parametrize(("stage", "edits", "expected"), [
+    (1, (10, 10, 3, 3), 100),
+    (2, (1, 1, 1, 1), 85),
+    (3, (1, 1, 1, 1), 70),
+    (2, (1, 1, 2, 0), 0),
+    (1, (4, 1, 1, 1), 25),
+])
+def test_score_limits_and_actual_stage_weights(stage, edits, expected):
+    assert score_factors(stage, *edits)["score"] == expected

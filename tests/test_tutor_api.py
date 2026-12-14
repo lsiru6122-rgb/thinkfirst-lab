@@ -5,7 +5,11 @@ from uuid import uuid4
 
 import pytest
 from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from test_api import new_session, new_student, run
+
+from app.errors import AppError
+from app.services.tutor_state import GateState, RedisGate
 
 pytestmark = pytest.mark.anyio
 REDIS_URL = os.environ.get("THINKFIRST_TEST_REDIS_URL", "")
@@ -28,6 +32,18 @@ async def test_tutor_unavailable_keeps_the_run_and_initial_stage(client):
     assert current.json()["stage"] == "L1" and current.json()["hint"] is None
     history = await client.get(f"/api/sessions/{session}/history", headers=headers)
     assert len(history.json()["events"]) == 1 and history.json()["learning_events"] == []
+
+
+def test_redis_transition_connection_failure_is_a_retryable_service_error(monkeypatch):
+    gate = RedisGate("")
+
+    def disconnected(**_kwargs):
+        raise RedisConnectionError("test connection interrupted")
+
+    monkeypatch.setattr(gate, "transition", disconnected)
+    with pytest.raises(AppError) as failure:
+        gate.apply("fixture", GateState(verified=True), "advance", 0)
+    assert (failure.value.status_code, failure.value.code) == (503, "TUTOR_UNAVAILABLE")
 
 
 @pytest.mark.skipif(not REDIS_URL, reason="requires isolated Redis integration server")
@@ -68,6 +84,12 @@ async def test_tutor_cooldown_replay_and_atomic_advance_survive_restart(open_cli
         verified = await operation(restarted, owner, session, "verify", **predicted, answer="0")
         assert verified.json()["can_advance"] and verified.json()["stage"] == "L1"
         version = verified.json()["version"]
+        async with open_client() as unavailable:
+            halted = await operation(unavailable, owner, session, "advance", version=version)
+            assert halted.status_code == 503 and halted.json()["code"] == "TUTOR_UNAVAILABLE"
+            state = (await unavailable.get(path, headers=owner)).json()
+            assert state["version"] == version and state["stage"] == "L1" and state["verified"]
+
         concurrent = await asyncio.gather(*[operation(restarted, owner, session, "advance", version=version) for _ in range(2)])
         assert sorted(result.status_code for result in concurrent) == [200, 409]
         assert (await restarted.get(path, headers=owner)).json()["stage"] == "L2"

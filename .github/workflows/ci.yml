@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -28,6 +31,10 @@ jobs:
           npm --prefix frontend ci
       - name: Build sandbox and check API
         run: |
+          report="$RUNNER_TEMP/thinkfirst-evidence"
+          baseline="$RUNNER_TEMP/stage4-baseline"
+          mkdir -p "$report" "$baseline"
+          git archive a0bd16616f9bb122dd510a5aeb46a0f269d99b7e backend/app problems | tar -xf - -C "$baseline"
           docker run --detach --rm --name thinkfirst-ci-redis --publish 127.0.0.1:6383:6379 redis:7.2-alpine redis-server --save '' --appendonly no
           for attempt in $(seq 1 15); do
             if docker exec thinkfirst-ci-redis redis-cli ping | grep -qx PONG; then
@@ -37,8 +44,17 @@ jobs:
           done
           docker exec thinkfirst-ci-redis redis-cli ping | grep -qx PONG
           docker compose build sandbox
-          uv run --directory backend --locked ruff check app ../runner ../tests
-          THINKFIRST_TEST_DOCKER=1 THINKFIRST_TEST_REDIS_URL=redis://127.0.0.1:6383/0 uv run --directory backend --locked pytest
+          uv run --directory backend --locked ruff check app ../runner ../tests ../scripts/stage5-smoke.py ../scripts/guard-evidence.py
+          export THINKFIRST_TEST_DOCKER=1
+          export THINKFIRST_TEST_REDIS_URL=redis://127.0.0.1:6383/0
+          export THINKFIRST_TEST_STAGE4_SOURCE="$baseline"
+          export COVERAGE_FILE="$report/.coverage"
+          uv run --directory backend --locked coverage run --branch \
+            --source=app.ast_guard,app.services.learning,app.services.tutor,app.services.tutor_state \
+            -m pytest --capture=tee-sys --junitxml "$report/backend.xml" -o junit_family=xunit1
+          uv run --directory backend --locked coverage report -m
+          uv run --directory backend --locked coverage json -o "$report/coverage.json"
+          python3 scripts/guard-evidence.py "$report/backend.xml" "$report/guard.json"
       - name: Check frontend
         working-directory: frontend
         run: |
@@ -74,4 +90,31 @@ jobs:
         with:
           name: stage4-teacher-acceptance
           path: ${{ runner.temp }}/thinkfirst-evidence/stage4-teacher.png
+          if-no-files-found: error
+      - name: Save Stage 5 guard and coverage evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage5-security-evidence
+          path: |
+            ${{ runner.temp }}/thinkfirst-evidence/guard.json
+            ${{ runner.temp }}/thinkfirst-evidence/coverage.json
+          if-no-files-found: warn
+
+  clean-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify archive, clean Compose installation, and restart
+        run: bash scripts/verify-stage5-install.sh "$RUNNER_TEMP/stage5-handoff"
+      - name: Save candidate and installation evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage5-candidate-and-install-evidence
+          path: ${{ runner.temp }}/stage5-handoff/
           if-no-files-found: error
