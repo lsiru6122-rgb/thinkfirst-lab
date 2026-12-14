@@ -51,4 +51,6 @@ docker compose exec -T api .venv/bin/python -m app.verify_tutor_provider --live
 
 Cloud 本機已執行 Ruff、Compose 設定檢查與 Pytest。非 Docker 測試結果為 104 項通過，其中 Redis 整合另有 1 項因本機未啟用測試伺服器而跳過，10 項 Docker 測試交由 CI。供應商 CLI 在停用設定時回傳 `pending_configuration` 及 `outbound_request=false`。HTTP 封包、配額拒絕與 guard 回退由受控測試驗證。
 
-GitHub Actions 通過 115 項 Pytest、2 項 Vitest 與 11 項 Playwright。瀏覽器測試建立「CI 技術驗收班」，透過真實執行、提示及提交事件核對教師頁與 CSV。三個測試用匿名身分屬於自動化技術場景。原始畫面、修正紀錄及測試來源已保存。Windows 3004 的人工結果待團隊試跑後補錄。 [測試證據](evidence/stage4/test-results.md)
+初次 GitHub Actions 通過 115 項 Pytest、2 項 Vitest 與 11 項 Playwright。瀏覽器測試建立「CI 技術驗收班」，透過真實執行、提示及提交事件核對教師頁與 CSV。三個測試用匿名身分屬於自動化技術場景。
+
+2026-12-14，團隊回報 Windows 3004 的班級統計、日期篩選、三人隱私門檻、CSV 及 Docker 重啟後資料保留均通過。本輪新增首答隱私門檻回歸，GitHub Actions 通過 119 項 Pytest、2 項 Vitest 與 11 項 Playwright。 [Windows 實機紀錄](evidence/stage4/windows-3004.md) · [測試證據](evidence/stage4/test-results.md) · [原站交付與回退](stage4-release.md)

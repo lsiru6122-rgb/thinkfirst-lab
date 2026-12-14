@@ -22,3 +22,5 @@
 ## Stage 4
 
 2026-12-12 由 Codex 依原 PRD 製作教師班級管理、真實事件報表、CSV 與外部模型單次回驗工具。班級歸屬使用新增的 SQLite 表，教師資料採匿名聚合與小樣本限制。團隊回報暫無核准的供應商或配額。HTTP 模擬、CI 技術驗收與後續外部實測分別標記。Windows Stage 4 試跑及同儕審查留待團隊記錄實際結果。 [Stage 4 開發及驗收](stage4.md) · [班級統計決策](adr/0003-class-reporting.md)
+
+2026-12-14，Codex 整理團隊回報的 Windows 3004 結果、核對報表與 CSV 的首答門檻、補上匿名作答者去重回歸，並在隔離副本核對資料庫升級與回退。供應商保持未啟用。正式發布與原站更新使用私人 PR、版本標籤、ZIP 回驗和既有 Windows 更新器。 [發布回歸](evidence/stage4/test-results.md#2026-12-14-發布回歸) · [交付手冊](stage4-release.md)

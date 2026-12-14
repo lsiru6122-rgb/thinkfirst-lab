@@ -1,0 +1,105 @@
+name: Publish Stage 4 private backup
+
+on:
+  push:
+    tags: [stage4-handoff]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: github.repository == 'lsiru6122-rgb/thinkfirst-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release target and repository visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/pulls/3" \
+            --jq 'select(.merged and .base.ref == "main") | .merge_commit_sha')
+          test "$(git rev-parse HEAD)" = "$merged"
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Build and verify source backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=stage4-handoff
+          archive=ThinkFirst_Lab_Stage4.zip
+          work="$RUNNER_TEMP/stage4"
+          mkdir -p "$work/tree" "$work/assets"
+          git archive --prefix=thinkfirst-lab/ --format=tar "$tag" | tar -xf - -C "$work/tree"
+          bundle="$work/tree/ThinkFirst_Lab_Stage4_History.bundle"
+          git bundle create "$bundle" "refs/tags/$tag"
+          git bundle verify "$bundle"
+          git -c advice.detachedHead=false clone --quiet --branch "$tag" "$bundle" "$work/restored"
+          test "$(git -C "$work/restored" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+
+          python - "$work" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          work = Path(sys.argv[1])
+          tree = work / "tree"
+          target = work / "assets" / "ThinkFirst_Lab_Stage4.zip"
+          with ZipFile(target, "w", ZIP_DEFLATED, compresslevel=9) as archive:
+              for file in sorted(tree.rglob("*")):
+                  if not file.is_file():
+                      continue
+                  name = file.relative_to(tree)
+                  env_file = any(part.startswith(".env.") and part != ".env.example" for part in name.parts)
+                  if env_file or {".git", ".env", ".data", "node_modules", ".venv"}.intersection(name.parts):
+                      raise SystemExit(f"Unexpected runtime path: {name}")
+                  if file.name.endswith((".sqlite", ".sqlite3", ".db", "-wal", "-shm")):
+                      raise SystemExit(f"Unexpected database path: {name}")
+                  archive.write(file, name.as_posix())
+          with ZipFile(target) as archive:
+              assert archive.testzip() is None
+              assert "thinkfirst-lab/docs/stage4-release.md" in archive.namelist()
+              assert "ThinkFirst_Lab_Stage4_History.bundle" in archive.namelist()
+          PY
+          cd "$work/assets"
+          sha256sum "$archive" > "$archive.sha256"
+          sha256sum --check "$archive.sha256"
+      - name: Verify downloaded assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=stage4-handoff
+          archive=ThinkFirst_Lab_Stage4.zip
+          work="$RUNNER_TEMP/stage4"
+          cd "$work/assets"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft > "$work/release.json" 2>/dev/null; then
+            test "$(jq -r .isDraft "$work/release.json")" = true
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title 'ThinkFirst Lab Stage 4' \
+              --notes 'Windows 3004 試跑通過。此版使用規則備援，外部 AI 實呼待驗。ZIP 供階段留存，Windows 3000 日常更新請使用 Git 更新器。' \
+              "$archive" "$archive.sha256"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.tag_name == "stage4-handoff")' > "$work/assets.json"
+          mkdir "$work/download"
+          for name in "$archive" "$archive.sha256"; do
+            asset=$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .id' "$work/assets.json")
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$work/download/$name"
+          done
+          cd "$work/download"
+          sha256sum --check "$archive.sha256"
+          cmp "$archive" "../assets/$archive"
+          cmp "$archive.sha256" "../assets/$archive.sha256"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '{url,assets:[.assets[] | {name,size,digest}]}'
