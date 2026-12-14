@@ -198,7 +198,7 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
             <button className="button button-secondary" type="button" disabled={busy !== null || !code.trim() || completed} onClick={() => void execute('submit')}>
               <Send size={15} aria-hidden="true" /> 提交
             </button>
-            {completed && <button className="button button-secondary" type="button" onClick={startOver}>另開練習</button>}
+            {sessionId && <button className="button button-secondary" type="button" disabled={busy !== null} onClick={startOver}>另開練習</button>}
             <button className="button button-secondary reset-button" type="button" disabled={!changed || busy !== null} onClick={resetCode}>
               <RotateCcw size={15} aria-hidden="true" /> 重設
             </button>

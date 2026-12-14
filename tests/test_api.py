@@ -136,7 +136,8 @@ async def test_teacher_token_is_scoped_to_configured_role_and_class(open_client)
         assert teacher.status_code == 201
         headers = {"Authorization": "Bearer " + teacher.json()["token"]}
         assert (await client.get("/api/teacher/summary?class_id=lab-b", headers=headers)).status_code == 403
-        assert (await client.get("/api/teacher/summary?class_id=lab-a", headers=headers)).status_code == 501
+        summary = await client.get("/api/teacher/summary?class_id=lab-a", headers=headers)
+        assert summary.status_code == 200 and summary.json()["status"] == "empty"
         assert (await client.get("/api/history", headers=headers)).status_code == 403
 
 

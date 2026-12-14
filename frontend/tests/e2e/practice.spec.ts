@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test'
 
 const realRunner = process.env.THINKFIRST_E2E_REAL === '1'
 const realTutor = process.env.THINKFIRST_E2E_TUTOR === '1'
+const teacherKey = process.env.THINKFIRST_E2E_TEACHER === '1' ? process.env.THINKFIRST_TEACHER_KEY : undefined
 const evidence = process.env.THINKFIRST_EVIDENCE_DIR
 
 async function capture(page: Page, filename: string) {
@@ -218,7 +219,88 @@ test('窄螢幕鍵盤切換分頁，教師與新學生歷程維持空狀態', as
   await page.getByRole('link', { name: '學習歷程' }).click()
   await expect(page.getByRole('heading', { name: '暫無學習紀錄' })).toBeVisible()
   await page.getByRole('link', { name: '教師端' }).click()
+  await expect(page.getByRole('heading', { name: '教師登入' })).toBeVisible()
+})
+
+test('教師以真實學習事件更新班級報表並下載同一篩選範圍的 CSV', async ({ page, browser, baseURL, request }) => {
+  test.skip(!teacherKey || !realRunner || !realTutor, 'requires teacher configuration, Docker and Redis')
+  const className = 'CI 技術驗收班'
+  await page.goto('/teacher')
+  await page.getByLabel('教師金鑰').fill(teacherKey!)
+  await page.getByRole('button', { name: '登入', exact: true }).click()
+  await page.getByText('管理班級', { exact: true }).click()
+  await page.getByLabel('新班級名稱').fill(className)
+  const classCreated = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/teacher/classes' && response.request().method() === 'POST'
+  ))
+  await page.getByRole('button', { name: '建立班級' }).click()
+  const created = await classCreated
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
+  const invite = page.getByLabel('班級加入碼')
+  await expect(invite).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '班級', exact: true })).toHaveValue(id)
   await expect(page.getByRole('heading', { name: '暫無班級資料' })).toBeVisible()
+  const code = (await invite.innerText()).trim()
+  const student = await browser.newContext({ baseURL })
+  try {
+    const practice = await student.newPage()
+    await practice.goto('/problems')
+    await practice.getByText('班級練習', { exact: true }).click()
+    await practice.getByLabel('加入碼', { exact: true }).fill(code)
+    await practice.getByRole('button', { name: '加入班級', exact: true }).click()
+    await expect(practice.getByText(`目前班級 ${className}`)).toBeVisible()
+    await openEditor(practice)
+    await practice.getByRole('button', { name: '執行', exact: true }).click()
+    await expect(practice.getByText('公開測資 1／3 通過')).toBeVisible()
+    await practice.getByRole('button', { name: '索取提示' }).click()
+    await practice.getByRole('textbox', { name: '預測答案' }).fill('-1')
+    await practice.getByRole('button', { name: '驗證預測' }).click()
+    await expect(practice.getByRole('button', { name: '下一階' })).toBeEnabled()
+    const problem = await (await request.get('/api/problems/binary-search')).json()
+    await replaceCode(practice, problem.starter_code.replace('while left < right:', 'while left <= right:'))
+    await practice.getByRole('button', { name: '提交', exact: true }).click()
+    await expect(practice.getByText('提交總計 8／8 通過')).toBeVisible()
+  } finally {
+    await student.close()
+  }
+
+  await page.getByRole('button', { name: '套用篩選' }).click()
+  await expect(page.getByText('至少 3 位匿名學生有練習時顯示成效明細。')).toBeVisible()
+  for (let i = 0; i < 2; i++) {
+    const auth = await (await request.post('/api/auth/anonymous')).json()
+    const headers = { Authorization: `Bearer ${auth.token}` }
+    expect((await request.post('/api/classes/join', { headers, data: { request_id: randomUUID(), invite_code: code } })).ok()).toBeTruthy()
+    const session = await (await request.post('/api/sessions', {
+      headers, data: { request_id: randomUUID(), problem_id: 'binary-search' },
+    })).json()
+    expect((await request.post(`/api/sessions/${session.session_id}/run`, {
+      headers, data: { request_id: randomUUID(), code: 'def incomplete(' },
+    })).ok()).toBeTruthy()
+  }
+
+  await page.reload()
+  await page.getByRole('combobox', { name: '班級', exact: true }).selectOption(id)
+  await expect(page.getByText('目前班級人數 3')).toBeVisible()
+  await page.getByRole('combobox', { name: '題目', exact: true }).selectOption('binary-search')
+  await page.getByRole('button', { name: '套用篩選' }).click()
+  await expect(page.getByText('1／3 次練習')).toBeVisible()
+  await expect(page.getByText(/Python 語法錯誤.*2／3/)).toBeVisible()
+  const predictionRate = page.locator('.class-metrics > div').filter({
+    has: page.getByText('預測首答正確率', { exact: true }),
+  })
+  await expect(predictionRate).toContainText('無資料')
+  await expect(predictionRate).toContainText('—／1 題')
+  await capture(page, 'stage4-teacher.png')
+  const received = page.waitForEvent('download')
+  await page.getByRole('button', { name: '匯出 CSV' }).click()
+  const report = await received
+  const csv = await readFile((await report.path())!, 'utf8')
+  expect(csv).toContain(className)
+  expect(csv).toContain('成效,完成率,0.3333333333333333,3')
+  expect(csv).toContain('成效,首答預測正確率,,1')
+  expect(csv).toContain('首次錯誤,Python 語法錯誤,2,3')
+  expect(csv).not.toContain(code)
 })
 
 test('瀏覽器無法連線時顯示錯誤', async ({ page }) => {

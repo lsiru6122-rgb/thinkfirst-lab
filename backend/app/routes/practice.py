@@ -68,14 +68,6 @@ def teacher_login(body: TeacherLogin, request: Request, response: Response):
     return {"token": state.store.issue_token("teacher", state.settings.class_id), "role": "teacher"}
 
 
-@router.get("/teacher/summary")
-def teacher_summary(class_id: str, request: Request):
-    actor = current_actor(request, "teacher")
-    if class_id != actor.class_id:
-        raise AppError(403, "CLASS_FORBIDDEN", "此憑證只可存取所屬班級。")
-    raise AppError(501, "SUMMARY_PENDING", "班級診斷將於後續階段開放。")
-
-
 @router.post("/sessions", status_code=201)
 def create_session(body: NewSession, request: Request):
     actor = current_actor(request, "student")

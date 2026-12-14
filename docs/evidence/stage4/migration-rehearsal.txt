@@ -1,0 +1,10 @@
+Cloud Linux, 2026-12-14
+Stage 3 source: 2d8060308b0b2f264c3dee0e68159decfb2cd808
+Stage 4 source: 9e9a9a9998b421e5e6462e9f736480518b24bb09
+The rehearsal used a scratch SQLite file and a test-only anonymous credential.
+
+Stage 3 authored one real API history entry in the isolated SQLite fixture.
+upgrade: the same anonymous credential, histories, SQLite integrity, and class placement were verified.
+restart: the same anonymous credential, histories, SQLite integrity, and class placement were verified.
+rollback: the same anonymous credential, histories, SQLite integrity, and class placement were verified.
+reupgrade: the same anonymous credential, histories, SQLite integrity, and class placement were verified.

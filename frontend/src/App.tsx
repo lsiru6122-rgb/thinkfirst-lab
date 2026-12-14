@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { Shell } from './components/Shell'
-import { HistoryPage, TeacherPage } from './pages/Records'
+import { HistoryPage } from './pages/Records'
+import { TeacherPage } from './pages/Teacher'
 import { HomePage } from './pages/Home'
 import { PracticePage } from './pages/Practice'
 import { NotFoundPage, ProblemsPage } from './pages/Problems'
