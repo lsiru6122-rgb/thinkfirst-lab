@@ -286,6 +286,11 @@ test('教師以真實學習事件更新班級報表並下載同一篩選範圍�
   await page.getByRole('button', { name: '套用篩選' }).click()
   await expect(page.getByText('1／3 次練習')).toBeVisible()
   await expect(page.getByText(/Python 語法錯誤.*2／3/)).toBeVisible()
+  const predictionRate = page.locator('.class-metrics > div').filter({
+    has: page.getByText('預測首答正確率', { exact: true }),
+  })
+  await expect(predictionRate).toContainText('無資料')
+  await expect(predictionRate).toContainText('—／1 題')
   await capture(page, 'stage4-teacher.png')
   const received = page.waitForEvent('download')
   await page.getByRole('button', { name: '匯出 CSV' }).click()
@@ -293,6 +298,7 @@ test('教師以真實學習事件更新班級報表並下載同一篩選範圍�
   const csv = await readFile((await report.path())!, 'utf8')
   expect(csv).toContain(className)
   expect(csv).toContain('成效,完成率,0.3333333333333333,3')
+  expect(csv).toContain('成效,首答預測正確率,,1')
   expect(csv).toContain('首次錯誤,Python 語法錯誤,2,3')
   expect(csv).not.toContain(code)
 })

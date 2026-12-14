@@ -140,3 +140,37 @@ async def test_report_first_error_utc8_filters_and_csv(open_client, tmp_path):
         for id_ in sessions:
             assert id_ not in response.text and id_ not in csv_result.text
         assert classroom["invite_code"] not in response.text and classroom["invite_code"] not in csv_result.text
+
+
+@pytest.mark.parametrize(("answers", "expected"), [
+    ([(None,), (), (), ()], {"answered": 0, "correct": None, "rate": None}),
+    ([(1, 0), (1,), (0,), (None,)], {"answered": 4, "correct": None, "rate": None}),
+    ([(0,), (), (0,), (0,)], {"answered": 3, "correct": 0, "rate": 0.0}),
+    ([(1, 0), (1,), (1,), (0,)], {"answered": 5, "correct": 3, "rate": 0.6}),
+])
+async def test_prediction_privacy_counts_distinct_answering_students(open_client, tmp_path, answers, expected):
+    key = secrets.token_urlsafe(32)
+    async with open_client(teacher_key=key) as client:
+        account = await teacher(client, key)
+        first, second, third = [await new_student(client) for _ in range(3)]
+        sessions = [await new_session(client, student) for student in (first, first, second, third)]
+        with sqlite3.connect(tmp_path / "tests.sqlite3") as db:
+            for session, first_answers in zip(sessions, answers, strict=True):
+                db.executemany(
+                    "INSERT INTO tutor_hints(session_id,stage,prediction_id,payload,answer,first_correct,attempts)"
+                    " VALUES (?, ?, ?, '{}', '0', ?, ?)",
+                    [(session, stage, str(uuid4()), correct, int(correct is not None))
+                     for stage, correct in enumerate(first_answers, start=1)],
+                )
+
+        report = await client.get("/api/teacher/summary?class_id=local", headers=account)
+        assert report.status_code == 200
+        assert report.json()["status"] == "ready"
+        assert report.json()["counts"] == {"learners": 3, "sessions": 4}
+        assert report.json()["outcomes"]["predictions"] == expected
+
+        export = await client.get("/api/teacher/export?class_id=local", headers=account)
+        assert export.status_code == 200
+        rows = list(csv.reader(io.StringIO(export.content.decode("utf-8-sig"))))
+        rate = "" if expected["rate"] is None else str(expected["rate"])
+        assert ["成效", "首答預測正確率", rate, str(expected["answered"])] in rows
