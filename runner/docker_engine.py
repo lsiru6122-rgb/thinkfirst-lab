@@ -52,6 +52,7 @@ class DockerSandbox:
         return result.stdout
 
     def check(self) -> dict:
+        self.available = False
         result = self.container("probe", b"")
         indicators = ("file_denied", "network_denied", "process_denied", "memory_denied")
         if not all(result.get(key) is True for key in indicators):

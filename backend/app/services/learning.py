@@ -59,17 +59,3 @@ def lock_score(connection, session_id):
 def read_score(connection, session_id):
     row = connection.execute("SELECT factors FROM scores WHERE session_id=?", (session_id,)).fetchone()
     return json.loads(row["factors"]) if row else None
-
-
-def learning_events(connection, actor_id, session_id):
-    rows = connection.execute(
-        "SELECT tutor_actions.session_id, sessions.problem_id, request_id, created_at, event"
-        " FROM tutor_actions JOIN sessions ON sessions.id=tutor_actions.session_id"
-        " WHERE sessions.owner=? AND (? IS NULL OR sessions.id=?)"
-        " AND json_extract(event, '$.kind') <> 'replay' ORDER BY created_at DESC LIMIT 100",
-        (actor_id, session_id, session_id),
-    )
-    return [
-        {**{key: row[key] for key in row.keys() if key != "event"}, **json.loads(row["event"])}
-        for row in rows
-    ]

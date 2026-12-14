@@ -119,10 +119,15 @@ type HistoryEntry = Pick<RunResult, 'run_id' | 'mode' | 'status' | 'passed' | 't
 }
 
 type LearningEvent = {
-  request_id: string; problem_id: string; stage: Stage; created_at: string
+  session_id: string; request_id: string; problem_id: string; stage: Stage; created_at: string
 } & ({ kind: 'hint'; source: 'rules' | 'ai' } | { kind: 'verify'; correct: boolean; first_attempt: boolean } | { kind: 'advance' })
 
-type History = { events: HistoryEntry[]; completed_problems: string[]; learning_events: LearningEvent[] }
+export type History = {
+  events: HistoryEntry[]; completed_problems: string[]; learning_events: LearningEvent[]
+  next_run_cursor?: string | null; next_learning_cursor?: string | null
+}
+
+const historyPageSize = 30
 
 type Remote<T> = { status: 'loading' } | { status: 'error'; error: ApiError } | { status: 'ready'; data: T }
 
@@ -239,24 +244,24 @@ export function updateTutor(sessionId: string, action: 'hint' | 'verify' | 'adva
   })
 }
 
-function useRemote<T>(path: string, load: (path: string, signal: AbortSignal) => Promise<T>) {
-  const [entry, setEntry] = useState<{ path: string; result: Remote<T> }>(
-    { path, result: { status: 'loading' } },
+function useRemote<T>(path: string, load: (path: string, signal: AbortSignal) => Promise<T>, revision = 0) {
+  const [entry, setEntry] = useState<{ path: string; revision: number; result: Remote<T> }>(
+    { path, revision, result: { status: 'loading' } },
   )
 
   useEffect(() => {
     const controller = new AbortController()
     void load(path, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setEntry({ path, result: { status: 'ready', data } })
+        if (!controller.signal.aborted) setEntry({ path, revision, result: { status: 'ready', data } })
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setEntry({ path, result: { status: 'error', error: apiError(error) } })
+        if (!controller.signal.aborted) setEntry({ path, revision, result: { status: 'error', error: apiError(error) } })
       })
     return () => controller.abort()
-  }, [path, load])
+  }, [path, load, revision])
 
-  return entry.path === path ? entry.result : { status: 'loading' } as const
+  return entry.path === path && entry.revision === revision ? entry.result : { status: 'loading' } as const
 }
 
 function loadEndpoint<T>(path: string, signal: AbortSignal) {
@@ -277,8 +282,13 @@ export function useProblems() {
   return useEndpoint<Problem[]>('/api/problems')
 }
 
-export function useHistory() {
-  return useRemote('/api/history', loadHistory)
+export function useHistory(limit = historyPageSize, revision = 0) {
+  return useRemote('/api/history?limit=' + limit, loadHistory, revision)
+}
+
+export function loadOlderHistory(field: 'before_run' | 'before_learning', cursor: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ limit: String(historyPageSize), [field]: cursor })
+  return loadHistory('/api/history?' + query, signal)
 }
 
 export function inputExample(problem: ProblemDetail, test: PublicCase) {

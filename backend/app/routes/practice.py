@@ -1,12 +1,14 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ast_guard.analysis import analyse
 from app.catalog import catalog
 from app.errors import AppError
 from app.services.access import check_teacher_key, current_actor
+from app.services.history import HISTORY_LIMIT
 from app.services.practice import evaluate
 
 router = APIRouter(prefix="/api", tags=["practice"])
@@ -45,6 +47,14 @@ class VerifyRequest(Input):
 class AdvanceRequest(Input):
     request_id: UUID
     version: int = Field(ge=0)
+
+
+class HistoryQuery(BaseModel):
+    limit: int = Field(default=HISTORY_LIMIT, ge=1, le=HISTORY_LIMIT)
+    before_run: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    before_learning: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{32}:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+    )
 
 
 def ip_of(request: Request) -> str:
@@ -94,22 +104,19 @@ def submit_code(session_id: str, body: Evaluation, request: Request, response: R
 
 
 @router.get("/sessions/{session_id}/history")
-def session_history(session_id: str, request: Request, response: Response):
+def session_history(session_id: str, query: Annotated[HistoryQuery, Query()], request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     actor = current_actor(request, "student")
     store = request.app.state.store
-    return {"events": store.history(actor, session_id), **store.learning_history(actor, session_id)}
+    return store.history(actor, session_id, **query.model_dump())
 
 
 @router.get("/history")
-def student_history(request: Request, response: Response):
+def student_history(query: Annotated[HistoryQuery, Query()], request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     actor = current_actor(request, "student")
     store = request.app.state.store
-    return {
-        "events": store.history(actor), "completed_problems": store.completed_problems(actor),
-        **store.learning_history(actor),
-    }
+    return store.history(actor, **query.model_dump())
 
 
 def tutor_actor(request: Request, response: Response):

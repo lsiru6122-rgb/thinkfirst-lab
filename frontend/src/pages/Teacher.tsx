@@ -196,6 +196,7 @@ function ReportResults({ report }: { report: Report }) {
   if (report.status === 'empty') return <EmptyState title="暫無班級資料"><p>這個篩選範圍尚無練習。</p></EmptyState>
   const { counts, outcomes } = report
   const visibleRate = (value: number | null) => value === null ? '無資料' : percent.format(value)
+  const predictions = outcomes?.predictions
   return <div className="class-results">
     <dl className="class-metrics">
       <div><dt>有練習的匿名人數</dt><dd>{counts.learners}</dd></div>
@@ -205,7 +206,13 @@ function ReportResults({ report }: { report: Report }) {
         <div><dt>無提示修復率</dt><dd>{visibleRate(outcomes.unassisted_rate)}<small>{outcomes.unassisted}／{outcomes.completed} 次完成</small></dd></div>
         <div><dt>有效修改次數</dt><dd>{outcomes.effective_changes}</dd></div>
         <div><dt>思考指數平均</dt><dd>{outcomes.scores.mean ?? '無足量資料'}<small>{outcomes.scores.sessions} 次已計分</small></dd></div>
-        <div><dt>預測首答正確率</dt><dd>{visibleRate(outcomes.predictions.rate)}<small>{outcomes.predictions.correct ?? '—'}／{outcomes.predictions.answered} 題</small></dd></div>
+        {predictions && <div>
+          <dt>預測首答正確率</dt>
+          <dd>
+            {predictions.answered === 0 ? '尚未作答' : predictions.rate === null ? '樣本不足' : percent.format(predictions.rate)}
+            {predictions.answered > 0 && <small>{predictions.correct ?? '—'}／{predictions.answered} 題</small>}
+          </dd>
+        </div>}
       </>}
     </dl>
     {!outcomes && <p className="state-line">至少 {report.minimum_learners} 位匿名學生有練習時顯示成效明細。</p>}

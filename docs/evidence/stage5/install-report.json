@@ -1,0 +1,72 @@
+{
+  "system": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+  "cpu_count": 2,
+  "cohort": "four isolated automation accounts and four real sandbox runs and submissions",
+  "problems": [
+    {
+      "problem": "array-boundary",
+      "public_passed": 1,
+      "public_total": 3,
+      "submitted_passed": 8,
+      "submitted_total": 8,
+      "hint_source": "rules"
+    },
+    {
+      "problem": "binary-search",
+      "public_passed": 1,
+      "public_total": 3,
+      "submitted_passed": 8,
+      "submitted_total": 8,
+      "hint_source": "rules"
+    },
+    {
+      "problem": "nested-loops",
+      "public_passed": 2,
+      "public_total": 3,
+      "submitted_passed": 8,
+      "submitted_total": 8,
+      "hint_source": "rules"
+    },
+    {
+      "problem": "recursion",
+      "public_passed": 2,
+      "public_total": 4,
+      "submitted_passed": 9,
+      "submitted_total": 9,
+      "hint_source": "rules"
+    }
+  ],
+  "http": [
+    {
+      "endpoint": "/api/problems",
+      "samples": 30,
+      "warmup": 5,
+      "http_statuses": {
+        "200": 30
+      },
+      "p50_ms": 2.468,
+      "p95_ms": 4.332
+    },
+    {
+      "endpoint": "/api/history?limit=30",
+      "samples": 30,
+      "warmup": 5,
+      "http_statuses": {
+        "200": 30
+      },
+      "p50_ms": 4.368,
+      "p95_ms": 5.265
+    },
+    {
+      "endpoint": "/api/teacher/summary?class_id=local",
+      "samples": 30,
+      "warmup": 5,
+      "http_statuses": {
+        "200": 30
+      },
+      "p50_ms": 4.51,
+      "p95_ms": 4.923
+    }
+  ],
+  "histories_retained_after_restart": 4
+}

@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS tutor_actions (
     signature TEXT NOT NULL, event TEXT NOT NULL, created_at TEXT NOT NULL,
     PRIMARY KEY(session_id, request_id)
 );
+CREATE INDEX IF NOT EXISTS tutor_actions_by_session_time ON tutor_actions(session_id, created_at, request_id);
 CREATE TABLE IF NOT EXISTS scores (
     session_id TEXT PRIMARY KEY REFERENCES sessions(id), factors TEXT NOT NULL
 );

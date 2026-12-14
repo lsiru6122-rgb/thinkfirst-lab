@@ -7,7 +7,7 @@ import { ConnectionError, EmptyState, Loading } from '../components/States'
 
 export function ProblemsPage() {
   const problems = useProblems()
-  const history = useHistory()
+  const history = useHistory(1)
 
   return (
     <div className="shell-width subpage">
