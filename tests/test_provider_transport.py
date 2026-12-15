@@ -123,3 +123,32 @@ def test_opt_in_without_configuration_reports_pending(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["verify_tutor_provider", "--live"])
     assert main() == 2
     assert json.loads(capsys.readouterr().out) == {"status": "pending_configuration", "outbound_request": False}
+
+
+def test_settings_accept_api_only_mounted_credential(monkeypatch, tmp_path):
+    credential = tmp_path / "mounted-key"
+    credential.write_text("local-file-test-fixture\n")
+    monkeypatch.setenv("THINKFIRST_TUTOR_AI_ENABLED", "1")
+    monkeypatch.setenv("THINKFIRST_TUTOR_AI_URL", "https://provider.example/v1/chat/completions")
+    monkeypatch.setenv("THINKFIRST_TUTOR_AI_MODEL", "test-model")
+    monkeypatch.setenv("THINKFIRST_TUTOR_AI_KEY", "")
+    monkeypatch.setenv("THINKFIRST_TUTOR_AI_KEY_FILE", str(credential))
+    settings = Settings.load()
+    assert settings.tutor_ai_key == "local-file-test-fixture"
+    assert settings.tutor_ai_key not in repr(settings)
+
+    monkeypatch.setenv("THINKFIRST_TUTOR_AI_ENABLED", "0")
+    credential.unlink()
+    settings = Settings.load()
+    assert not settings.tutor_ai_key and not settings.tutor_ai_url
+
+
+def test_tutor_keeps_local_rules_when_provider_quota_is_exhausted(tmp_path):
+    database = tmp_path / "unused.sqlite3"
+    tutor = Tutor(Store(database), Settings(database=database))
+    tutor.provider = provider(lambda _request: httpx.Response(429))
+    evidence = {"risks": [], "public": [], "counterexample": None}
+    hint, _, reason = tutor.hint_content(catalog["binary-search"], 1, evidence, [])
+    assert hint["source"] == "rules"
+    assert hint["question"] == MATERIAL["binary-search"][0]["questions"][0]
+    assert reason == "provider_rate_limited"

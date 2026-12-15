@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,7 +20,7 @@ class Settings:
     redis_url: str = ""
     tutor_ai_url: str = ""
     tutor_ai_model: str = ""
-    tutor_ai_key: str = ""
+    tutor_ai_key: str = field(default="", repr=False)
     tutor_ai_token_field: str = "max_tokens"
 
     @classmethod
@@ -45,14 +45,24 @@ class Settings:
         if not 1 <= rate <= 120:
             raise ValueError("THINKFIRST_REQUESTS_PER_MINUTE must be between 1 and 120")
         ai_url = ""
+        ai_key = ""
         token_field = env.get("THINKFIRST_TUTOR_AI_TOKEN_FIELD") or "max_tokens"
         if env.get("THINKFIRST_TUTOR_AI_ENABLED") == "1":
             ai_url = env.get("THINKFIRST_TUTOR_AI_URL") or ""
             parsed = urlsplit(ai_url)
+            ai_key = env.get("THINKFIRST_TUTOR_AI_KEY") or ""
+            key_file = env.get("THINKFIRST_TUTOR_AI_KEY_FILE") or ""
+            if key_file:
+                if ai_key:
+                    raise ValueError("Configure one tutor credential source")
+                try:
+                    ai_key = Path(key_file).read_text(encoding="utf-8").strip()
+                except (OSError, UnicodeError):
+                    raise ValueError("The configured tutor credential file is unavailable") from None
             if (
                 parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
                 or parsed.password is not None or parsed.query or parsed.fragment
-                or not env.get("THINKFIRST_TUTOR_AI_KEY") or not env.get("THINKFIRST_TUTOR_AI_MODEL")
+                or not ai_key or not env.get("THINKFIRST_TUTOR_AI_MODEL")
             ):
                 raise ValueError("The enabled tutor provider requires an HTTPS endpoint, model and server-side key")
             if token_field not in {"max_tokens", "max_completion_tokens"}:
@@ -68,6 +78,6 @@ class Settings:
             redis_url=env.get("THINKFIRST_REDIS_URL") or "",
             tutor_ai_url=ai_url,
             tutor_ai_model=env.get("THINKFIRST_TUTOR_AI_MODEL") or "",
-            tutor_ai_key=env.get("THINKFIRST_TUTOR_AI_KEY") or "",
+            tutor_ai_key=ai_key,
             tutor_ai_token_field=token_field,
         )

@@ -47,4 +47,4 @@ THINKFIRST_TUTOR_AI_TOKEN_FIELD=max_tokens
 
 ## 實測狀態
 
-2026-12-14，供應商傳輸、三階提示及防洩題定向測試通過 96 項。Cloud 的 Docker 儲存空間不足，該次本機測試略過需要獨立 Redis 的 1 項整合測試。PowerShell 7.4.6 的受控驗證通過三階順序、L2 失敗中止及金鑰還原，沒有在這次測試中連線模型。真實外部 API 回應、回執與延遲待團隊在本機以免費專案金鑰回驗。
+2026-12-14，供應商傳輸、三階提示及防洩題定向測試通過 96 項。Cloud 的 Docker 儲存空間不足，該次本機測試略過需要獨立 Redis 的 1 項整合測試。PowerShell 7.4.6 的受控驗證通過三階順序、L2 失敗中止及金鑰還原，沒有在這次測試中連線模型。團隊隨後回報 Windows 免費專案的三階真實回驗均通過。 [正式驗收證據](evidence/final-ai/windows-gemini.md) · [原站啟用](final-ai-release.md)
