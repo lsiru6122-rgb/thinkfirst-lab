@@ -1,0 +1,122 @@
+name: Publish final AI private backup
+
+on:
+  push:
+    tags: [ai-final-handoff]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: github.repository == 'lsiru6122-rgb/thinkfirst-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    env:
+      TAG: ai-final-handoff
+      ARCHIVE: ThinkFirst_Lab_Final_AI.zip
+      BUNDLE: ThinkFirst_Lab_Final_AI.bundle
+      MANIFEST: ThinkFirst_Lab_Final_AI.sha256
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify privacy, merge commit, and main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/pulls/5" \
+            --jq 'select(.merged and .base.ref == "main") | .merge_commit_sha')
+          test "$(git rev-parse HEAD)" = "$merged"
+          git merge-base --is-ancestor "$merged" origin/main
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=main&event=push&head_sha=$merged" \
+            | jq -er --arg commit "$merged" \
+                '[.workflow_runs[] | select(.name == "ThinkFirst Lab checks" and .head_sha == $commit and .conclusion == "success") | .html_url][0]' \
+            > "$RUNNER_TEMP/final-ci-url"
+      - name: Build and verify source and Git history
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/final-ai"
+          mkdir -p "$work/tree" "$work/assets"
+          git archive --prefix=thinkfirst-lab/ "$TAG" | tar -xf - -C "$work/tree"
+          git bundle create "$work/assets/$BUNDLE" "refs/tags/$TAG"
+          git bundle verify "$work/assets/$BUNDLE"
+          git -c advice.detachedHead=false clone --quiet --branch "$TAG" "$work/assets/$BUNDLE" "$work/restored"
+          test "$(git -C "$work/restored" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+          cp "$work/assets/$BUNDLE" "$work/tree/$BUNDLE"
+          python - "$work" <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          work = Path(sys.argv[1])
+          tree = work / "tree"
+          archive_path = work / "assets" / os.environ["ARCHIVE"]
+          blocked = {".git", ".env", ".data", "node_modules", ".venv", "docker-compose.override.yml"}
+          with ZipFile(archive_path, "w", ZIP_DEFLATED, compresslevel=9) as archive:
+              for file in sorted(tree.rglob("*")):
+                  if not file.is_file():
+                      continue
+                  name = file.relative_to(tree)
+                  env_file = any(part.startswith(".env.") and part != ".env.example" for part in name.parts)
+                  if env_file or blocked.intersection(name.parts):
+                      raise SystemExit(f"Unexpected runtime path: {name}")
+                  if file.name.endswith((".sqlite", ".sqlite3", ".db", "-wal", "-shm", ".key", ".pem")):
+                      raise SystemExit(f"Unexpected database or credential path: {name}")
+                  archive.write(file, name.as_posix())
+          with ZipFile(archive_path) as archive:
+              assert archive.testzip() is None
+              files = set(archive.namelist())
+              assert "thinkfirst-lab/docs/final-ai-release.md" in files
+              assert "thinkfirst-lab/docs/evidence/final-ai/windows-gemini.md" in files
+              assert os.environ["BUNDLE"] in files
+          PY
+          cd "$work/assets"
+          sha256sum "$ARCHIVE" "$BUNDLE" > "$MANIFEST"
+          sha256sum --check "$MANIFEST"
+      - name: Download from GitHub, verify, and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/final-ai"
+          cd "$work/assets"
+          notes="$work/release-notes.md"
+          cat > "$notes" <<'MD'
+          ThinkFirst Lab 最終 AI 正式版提供成年團隊的 Gemini Free tier 本機展示設定。規則備援、匿名歷程與班級資料延續原站架構。
+
+          Windows 隔離回驗由團隊回報三階均通過，3/3 次為 1,487、1,049、1,020 ms，平均 1,185.3 ms。數字只描述該次三筆 API 回驗。
+
+          Windows 3000 依 [原站升級及 Gemini 啟用說明](https://github.com/lsiru6122-rgb/thinkfirst-lab/blob/ai-final-handoff/docs/final-ai-release.md) 透過既有更新器升級。ZIP 內含原始碼、驗收文件及完整 Git bundle。
+          MD
+          printf '\n[合併後 CI](%s)\n' "$(cat "$RUNNER_TEMP/final-ci-url")" >> "$notes"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft > "$work/release.json" 2>/dev/null; then
+            test "$(jq -r .isDraft "$work/release.json")" = true
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$ARCHIVE" "$BUNDLE" "$MANIFEST"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title 'ThinkFirst Lab Final AI' --notes-file "$notes" "$ARCHIVE" "$BUNDLE" "$MANIFEST"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.tag_name == "ai-final-handoff")' > "$work/assets.json"
+          mkdir "$work/download"
+          for name in "$ARCHIVE" "$BUNDLE" "$MANIFEST"; do
+            asset=$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .id' "$work/assets.json")
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$work/download/$name"
+            cmp "$work/download/$name" "$name"
+          done
+          (cd "$work/download" && sha256sum --check "$MANIFEST" && unzip -tq "$ARCHIVE")
+          git -C "$GITHUB_WORKSPACE" bundle verify "$work/download/$BUNDLE"
+          git -c advice.detachedHead=false clone --quiet --branch "$TAG" "$work/download/$BUNDLE" "$work/download-restored"
+          test "$(git -C "$work/download-restored" rev-parse HEAD)" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '{url,assets:[.assets[] | {name,size,digest}]}'

@@ -28,3 +28,11 @@
 ## Stage 5
 
 2026-12-14，Codex 在獨立分支實作歷程雙游標、讀取重試及教師首答狀態，並編寫隔離安裝、舊 SQLite 往返與覆蓋率檢查。測試改用固定的時間加識別碼排序，以驗證同時間資料也能完整翻頁。首輪瀏覽器回歸的攔截規則已改為比對 API 路徑，保留對 401 及既有憑證復原的驗證。安裝測試使用題庫實際測資數，包含遞迴題的 4 組公開及 5 組隱藏案例。 [Stage 5 私人 PR](https://github.com/lsiru6122-rgb/thinkfirst-lab/pull/4) · [實際驗收來源](stage5.md)
+
+## AI 供應商回驗準備
+
+2026-12-14，Codex 對照已發布的 Stage 5、PRD 與供應商定價條款，選定 Gemini 3.5 Flash-Lite 作為成年團隊的免費展示候選。獨立分支補上提示輸入欄位限制、三階公開案例與 Windows 本機一次性容器工具。自動化證據使用模擬 HTTP 回應，實際外部呼叫紀錄待免費專案憑證。 [選型與隔離回驗](ai-provider.md)
+
+## 最終 AI 正式發布
+
+團隊回報 Windows 隔離環境使用 Gemini Free tier 的 `gemini-3.5-flash-lite` 完成三階 `live_https` 回驗。L1 1,487 ms、L2 1,049 ms、L3 1,020 ms，三筆均為 `source=ai` 及 `guard_result=accepted`。平均 1,185.3 ms，樣本為三次。Codex 依這份回報保存結果，補上本機後端憑證掛載、配額備援回歸、來源標示與私有封存下載驗證。專案委託人取消本次隊員審查前置，以 GitHub 實際紀錄為準。 [Windows 證據](evidence/final-ai/windows-gemini.md) · [發布與部署](final-ai-release.md)

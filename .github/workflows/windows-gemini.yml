@@ -1,0 +1,32 @@
+name: Windows Gemini configuration
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/configure-windows-gemini.ps1'
+      - 'tests/windows-gemini-regression.ps1'
+      - '.github/workflows/windows-gemini.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/configure-windows-gemini.ps1'
+      - 'tests/windows-gemini-regression.ps1'
+      - '.github/workflows/windows-gemini.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-credential:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/windows-gemini-regression.ps1
+      - name: PowerShell 7
+        shell: pwsh
+        run: ./tests/windows-gemini-regression.ps1

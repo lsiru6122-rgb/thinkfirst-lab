@@ -83,7 +83,7 @@ export function TutorPanel({ problem, sessionId, runId, state, completed, busy, 
             onClick={() => { if (runId) void act('hint', { run_id: runId }) }}>索取提示</button>
         )}
         {hint && <div className="hint-content">
-          <p className="tutor-note">{hint.source === 'rules' ? '規則備援' : 'AI 提示 · 已檢查'}</p>
+          <p className="tutor-note">{hint.source === 'ai' ? 'AI 即時提示 · 已通過防洩題檢查' : '規則備援'}</p>
           {hint.line && <p className="tutor-note">提示所用的執行版本 · 候選第 {hint.line} 行</p>}
           <h3>{hint.question}</h3>
           {stage === 'L3' ? <ol>{hint.explanation.split('\n').map((step) => <li key={step}>{step}</li>)}</ol>

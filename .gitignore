@@ -23,3 +23,5 @@ __pycache__/
 docs/reference/*.pptx
 
 .data/
+
+/docker-compose.override.yml

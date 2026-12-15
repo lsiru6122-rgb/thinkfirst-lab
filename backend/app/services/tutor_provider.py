@@ -31,7 +31,8 @@ class TutorProvider:
     def generate_with_receipt(self, context: dict) -> ProviderReply:
         messages = [
             {"role": "system", "content": (
-                "你是繁體中文除錯導師。依資料選擇一個 question_choices 的完整句子，"
+                "你是繁體中文除錯導師。依目前階段、候選風險與公開輸入，"
+                "選擇最能讓學生自行推演的一個 question_choices 完整句子，"
                 "從 explanation_steps 依序選擇句子並用換行相隔，原樣使用 prediction_prompt。"
                 "只傳回 JSON，欄位為 question、explanation、prediction_prompt。"
                 "內容只有推演提問和提示，禁止程式碼、修復指令、預測答案及測資洩露。"

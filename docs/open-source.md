@@ -18,4 +18,4 @@
 | coverage.py | 7.18.0 | Apache-2.0 | 開發依賴，量測 Python 行與分支覆蓋率。 [coverage.py](https://coverage.readthedocs.io/) · [版本鎖定](../backend/uv.lock) |
 | uv、Node.js | 0.13.9、24.22.3 | MIT 或 Apache-2.0、MIT（含個別第三方授權） | 管理及建置。 [uv](https://github.com/astral-sh/uv) · [Node.js](https://github.com/nodejs/node) |
 
-本階段使用 Codex 輔助開發，在 Cloud 執行工具與測試。學生端沒有啟用模型供應商，Vercel 與正式雲端主機是計畫選項。附件包含競賽合規要求，正式 2027 規章、服務適用性、Docker Desktop 用途條款與正式部署許可清單須由團隊以主辦方與供應商當時公布的條款核對。發佈前應保留映像 digest、完整 SBOM 與第三方授權聲明。
+本專案使用 Codex 輔助開發，在 Cloud 與 CI 執行工具與測試。Gemini 是 Google 提供的外部 API，使用既有 httpx 連線。Windows 成人團隊展示可依最終版部署說明啟用，預設設定沿用本機規則。 [Gemini API 條款](https://aistudio.google.com/docs/terms) · [部署說明](final-ai-release.md)附件包含競賽合規要求，正式 2027 規章、服務適用性、Docker Desktop 用途條款與正式部署許可清單須由團隊以主辦方與供應商當時公布的條款核對。發佈前應保留映像 digest、完整 SBOM 與第三方授權聲明。

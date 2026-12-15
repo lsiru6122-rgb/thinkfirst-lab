@@ -80,7 +80,8 @@ def prediction(problem, stage, evidence):
 
 def provider_context(problem, stage, risks, args, material, prompt):
     return {
-        "statement": problem.statement, "stage": f"L{stage}", "candidate_risks": risks,
+        "statement": problem.statement, "stage": f"L{stage}",
+        "candidate_risks": [{"rule_id": risk["rule_id"], "line": risk["line"]} for risk in risks],
         "public_input": args, "question_choices": material["questions"], "explanation_steps": material["steps"],
         "prediction_prompt": prompt,
     }
